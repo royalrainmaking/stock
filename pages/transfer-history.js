@@ -273,12 +273,12 @@ PAGES['transfer-history'] = {
                     <div style="display:flex;align-items:center;gap:8px;max-width:300px">
                       <div style="display:flex;align-items:center;gap:4px">
                         ${UI.avatar(fromWh.avatar, fromWh.name, 22, fromWh.type === 'central' ? 'warehouse' : 'user')}
-                        <span style="max-width:80px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${fromWh.name}">${fromWh.name}</span>
+                        <span style="max-width:105px;line-height:1.4" title="${fromWh.name}">${fromWh.name}</span>
                       </div>
                       <span class="material-icons" style="font-size:14px;color:var(--text-muted)">arrow_forward</span>
                       <div style="display:flex;align-items:center;gap:4px">
                         ${UI.avatar(toWh.employeeAvatar || toWh.avatar, toWh.employeeName || toWh.name, 22, toWh.type === 'central' ? 'warehouse' : 'user')}
-                        <span style="max-width:80px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${toWh.employeeName || toWh.name}">${toWh.employeeName || toWh.name}</span>
+                        <span style="max-width:105px;line-height:1.4" title="${toWh.employeeName || toWh.name}">${toWh.employeeName || toWh.name}</span>
                       </div>
                     </div>
                   </td>

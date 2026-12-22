@@ -57,6 +57,7 @@
 html { font-size: clamp(13px, 1.1vw, 16px); scroll-behavior: smooth; }
 body {
   font-family: var(--font);
+  line-height: 1.5; /* ฟอนต์ไทยมีสระบน-ล่างและวรรณยุกต์ ต้องการระยะบรรทัดมากกว่าอังกฤษ */
   background: var(--bg-base);
   color: var(--text-primary);
   min-height: 100vh;
@@ -82,6 +83,8 @@ button { cursor: pointer; font-family: var(--font); }
   direction: ltr;
   -webkit-font-smoothing: antialiased;
   vertical-align: middle;
+  /* ถ้าฟอนต์ไอคอนยังโหลดไม่เสร็จ ชื่อไอคอนจะไม่ล้นไปทับข้อความ */
+  width: 1em; height: 1em; overflow: hidden; flex-shrink: 0;
 }
 
 /* ── Screens ─────────────────────────── */
@@ -330,7 +333,7 @@ button { cursor: pointer; font-family: var(--font); }
 .sidebar-section {
   display: flex; align-items: center; gap: 8px;
   padding: 16px 16px 6px;
-  font-size: 0.68rem; font-weight: 800; letter-spacing: 1.5px;
+  font-size: 0.8rem; font-weight: 700; letter-spacing: 0; line-height: 1.6;
   color: var(--text-muted); text-transform: uppercase;
   position: relative;
 }
@@ -503,22 +506,24 @@ button { cursor: pointer; font-family: var(--font); }
 .stat-card.green::before  { background: linear-gradient(90deg,var(--success),#66BB6A); }
 .stat-card.orange::before { background: linear-gradient(90deg,var(--warning),#FFD54F); }
 .stat-bg-icon {
-  position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
-  opacity: 0.06;
+  position: absolute; right: 14px; top: 14px; line-height: 1; /* อยู่มุมบน ไม่ซ้อนตัวเลข */
+  opacity: 0.35;
 }
-.stat-bg-icon .material-icons { font-size: 56px; color: currentColor; }
+.stat-bg-icon .material-icons { font-size: 22px; color: currentColor; }
 .stat-card.blue   .stat-bg-icon { color: var(--primary); }
 .stat-card.purple .stat-bg-icon { color: #7B1FA2; }
 .stat-card.pink   .stat-bg-icon { color: var(--secondary); }
 .stat-card.green  .stat-bg-icon { color: var(--success); }
 .stat-card.orange .stat-bg-icon { color: var(--warning); }
-.stat-label { font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; }
-.stat-value { font-size: 2.2rem; font-weight: 800; margin-top: 4px; color: var(--text-primary); line-height: 1.1; }
+.stat-label { font-size: 0.85rem; color: var(--text-muted); font-weight: 600; letter-spacing: 0; padding-right: 30px; }
+.stat-value { font-size: 1.6rem; font-weight: 700; margin-top: 2px; color: var(--text-primary); line-height: 1.35; overflow-wrap: anywhere; }
 .stat-sub { font-size: 0.85rem; color: var(--text-secondary); margin-top: 6px; }
 
 /* ── Table ───────────────────────────── */
 .table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); background: #fff; width: 100%; box-sizing: border-box; }
-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; table-layout: auto; word-break: break-word; }
+table { width: 100%; border-collapse: collapse; font-size: 0.95rem; table-layout: auto; }
+td { overflow-wrap: break-word; }
+@media screen and (max-width: 900px) { .table-wrap > table { min-width: 760px; } } /* จอเล็กเลื่อนตารางไปทางขวาแทนการบีบตัวหนังสือ */
 thead tr { background: transparent; }
 th {
   padding: 12px 16px; text-align: left; font-weight: 400;
@@ -1055,7 +1060,7 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; appear
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--text-main);
-  line-height: 1;
+  line-height: 1.4;
   margin-bottom: 2px;
 }
 .batch-qty {
@@ -1359,9 +1364,9 @@ input:focus, select:focus, textarea:focus {
   box-shadow: 0 4px 12px rgba(26,115,232,0.1);
 }
 .db-health-val {
-  font-size: 1.8rem;
-  font-weight: 800;
-  line-height: 1;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.35;
 }
 .db-health-label {
   font-size: 0.8rem;
@@ -1421,17 +1426,17 @@ input:focus, select:focus, textarea:focus {
 }
 .apple-theme .page-title {
   font-family: var(--font-apple-display);
-  font-size: 34px;
+  font-size: 24px;
   font-weight: 600;
-  letter-spacing: -0.374px;
+  letter-spacing: 0;
   color: var(--apple-ink);
   margin-bottom: 4px;
 }
 .apple-theme .page-subtitle {
   font-family: var(--font-apple-text);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 400;
-  letter-spacing: -0.374px;
+  letter-spacing: 0;
   color: var(--apple-ink-muted-80);
 }
 
@@ -1464,38 +1469,38 @@ input:focus, select:focus, textarea:focus {
 /* Typography Classes */
 .apple-display-lg {
   font-family: var(--font-apple-display);
-  font-size: 40px;
+  font-size: 28px;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.35;
   letter-spacing: 0;
 }
 .apple-display-md {
   font-family: var(--font-apple-text);
-  font-size: 34px;
+  font-size: 24px;
   font-weight: 600;
-  line-height: 1.47;
-  letter-spacing: -0.374px;
+  line-height: 1.5;
+  letter-spacing: 0;
 }
 .apple-body-strong {
   font-family: var(--font-apple-text);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.24;
-  letter-spacing: -0.374px;
+  line-height: 1.5;
+  letter-spacing: 0;
 }
 .apple-body {
   font-family: var(--font-apple-text);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 400;
-  line-height: 1.47;
-  letter-spacing: -0.374px;
+  line-height: 1.5;
+  letter-spacing: 0;
 }
 .apple-caption {
   font-family: var(--font-apple-text);
   font-size: 14px;
   font-weight: 400;
-  line-height: 1.43;
-  letter-spacing: -0.224px;
+  line-height: 1.5;
+  letter-spacing: 0;
 }
 
 /* Buttons */
@@ -1503,7 +1508,7 @@ input:focus, select:focus, textarea:focus {
   background-color: var(--apple-primary);
   color: var(--apple-canvas);
   font-family: var(--font-apple-text);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 400;
   border-radius: 9999px;
   padding: 11px 22px;
@@ -1527,7 +1532,7 @@ input:focus, select:focus, textarea:focus {
   background-color: transparent;
   color: var(--apple-primary);
   font-family: var(--font-apple-text);
-  font-size: 17px;
+  font-size: 15px;
   border-radius: 9999px;
   padding: 11px 22px;
   border: 1px solid var(--apple-primary);
@@ -1576,10 +1581,10 @@ input:focus, select:focus, textarea:focus {
   background-color: var(--apple-canvas-parchment);
 }
 .apple-health-card-val {
-  font-size: 34px;
+  font-size: 24px;
   font-family: var(--font-apple-display);
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.35;
 }
 
 /* Tables */
@@ -1620,7 +1625,7 @@ input:focus, select:focus, textarea:focus {
   background: none;
   border: none;
   font-family: var(--font-apple-text);
-  font-size: 17px;
+  font-size: 15px;
   color: var(--apple-ink-muted-80);
   padding: 12px 24px;
   cursor: pointer;

@@ -173,7 +173,7 @@ const PICKER = {
     const s = document.createElement('style');
     s.textContent = `
       .pk-native { position:absolute !important; width:1px !important; height:1px !important; min-width:0 !important; padding:0 !important; margin:0 !important; border:0 !important; opacity:0 !important; pointer-events:none !important; }
-      .pk { width:100%; }
+      .pk { width:100%; min-width:0; }
       .pk button { font-family:var(--font); }
       .pk-btn { display:flex; align-items:center; gap:8px; width:100%; min-height:44px; padding:5px 14px 5px 8px; border:1px solid var(--border); border-radius:9999px; background:var(--bg-surface); color:var(--text-primary); font-size:0.95rem; text-align:left; cursor:pointer; }
       .pk-btn:hover:not(:disabled), .pk-chip:hover:not(:disabled), .pk-tile:hover { border-color:var(--primary); }

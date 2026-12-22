@@ -34,7 +34,7 @@ PAGES['dashboard'] = {
     el.innerHTML = `
       <div class="apple-theme no-print">
         <div class="page-header">
-          <h2 class="apple-display-md" style="font-size:34px; margin-bottom:8px;">แดชบอร์ดอัจฉริยะ</h2>
+          <h2 class="apple-display-md" style="font-size:24px; margin-bottom:8px;">แดชบอร์ดอัจฉริยะ</h2>
           <p class="apple-body" style="color:var(--apple-ink-muted-80)">วิเคราะห์ข้อมูล ยอดขาย สุขภาพคลัง และการพยากรณ์สั่งของ</p>
           <div style="margin-top:24px; display:flex; gap:12px;">
             <button class="apple-button-secondary" onclick="window.print()">
@@ -63,7 +63,7 @@ PAGES['dashboard'] = {
           
           <div style="margin-left:16px; display:flex; align-items:center; gap:8px;">
             <span class="material-icons" style="color:var(--apple-ink-muted-80); font-size:20px;">person</span>
-            <select id="db-employee-select" class="apple-input" style="width:200px;" onchange="PAGES.dashboard.onEmployeeChange()">
+            <select id="db-employee-select" class="apple-input" style="width:260px;" onchange="PAGES.dashboard.onEmployeeChange()">
               <option value="">ทั้งหมด (ทุกสาขา/พนักงาน)</option>
             </select>
           </div>
@@ -236,7 +236,7 @@ PAGES['dashboard'] = {
             <div class="apple-caption" style="text-transform:uppercase; font-weight:600; color:var(--apple-ink-muted-80)">ยอดขายรวม</div>
             <span class="material-icons" style="color:var(--apple-primary)">payments</span>
           </div>
-          <div class="apple-display-md" style="font-size:32px;">฿${UI.currency(totalSales, 2)}</div>
+          <div class="apple-display-md" style="font-size:24px;">฿${UI.currency(totalSales, 2)}</div>
           <div class="apple-caption" style="color:var(--apple-ink-muted-80); margin-top:auto;">คิดเงินแล้ว ${this._filteredBillings.length} บิล</div>
         </div>
 
@@ -245,7 +245,7 @@ PAGES['dashboard'] = {
             <div class="apple-caption" style="text-transform:uppercase; font-weight:600; color:var(--apple-ink-muted-80)">ปริมาณขายสะสม</div>
             <span class="material-icons" style="color:var(--apple-primary)">shopping_bag</span>
           </div>
-          <div class="apple-display-md" style="font-size:32px;">${UI.currency(totalUnits, 0)} <span style="font-size:17px; font-weight:400">หน่วย</span></div>
+          <div class="apple-display-md" style="font-size:24px;">${UI.currency(totalUnits, 0)} <span style="font-size:15px; font-weight:400">หน่วย</span></div>
           <div class="apple-caption" style="color:var(--apple-ink-muted-80); margin-top:auto;">เฉลี่ย ${totalUnits ? Math.round(totalSales/totalUnits) : 0} ฿ / หน่วย</div>
         </div>
 
@@ -254,7 +254,7 @@ PAGES['dashboard'] = {
             <div class="apple-caption" style="text-transform:uppercase; font-weight:600; color:var(--apple-ink-muted-80)">เงินโอนผ่านบัญชี</div>
             <span class="material-icons" style="color:var(--apple-primary)">account_balance_wallet</span>
           </div>
-          <div class="apple-display-md" style="font-size:32px;">฿${UI.currency(totalTransfer, 2)}</div>
+          <div class="apple-display-md" style="font-size:24px;">฿${UI.currency(totalTransfer, 2)}</div>
           <div class="apple-caption" style="color:var(--apple-ink-muted-80); margin-top:auto;">คิดเป็น ${totalSales ? Math.round((totalTransfer/totalSales)*100) : 0}% ของยอดขาย</div>
         </div>
 
@@ -263,7 +263,7 @@ PAGES['dashboard'] = {
             <div class="apple-caption" style="text-transform:uppercase; font-weight:600; color:var(--apple-ink-muted-80)">เงินสดหน้าร้าน</div>
             <span class="material-icons" style="color:var(--apple-primary)">monetization_on</span>
           </div>
-          <div class="apple-display-md" style="font-size:32px;">฿${UI.currency(totalCash, 2)}</div>
+          <div class="apple-display-md" style="font-size:24px;">฿${UI.currency(totalCash, 2)}</div>
           <div class="apple-caption" style="color:var(--apple-ink-muted-80); margin-top:auto;">คิดเป็น ${totalSales ? Math.round((totalCash/totalSales)*100) : 0}% ของยอดขาย</div>
         </div>
       </div>

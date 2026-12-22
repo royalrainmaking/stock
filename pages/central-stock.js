@@ -320,7 +320,7 @@ PAGES['central-stock'] = {
       </div>
       <div class="stat-card orange"><div class="stat-bg-icon"><span class="material-icons">payments</span></div>
         <div class="stat-label">มูลค่าคงคลัง</div>
-        <div class="stat-value" style="color:var(--warning);font-size:1.4rem">฿${UI.currency(val, 2)}</div>
+        <div class="stat-value" style="color:var(--warning)">฿${UI.currency(val, 2)}</div>
         <div class="stat-sub">ราคาต้นทุน (รวม VAT)</div>
       </div>
       <div class="stat-card pink"><div class="stat-bg-icon"><span class="material-icons">warning</span></div>
@@ -431,7 +431,7 @@ PAGES['central-stock'] = {
                ${UI.avatar(group.avatar, group.name, 46, 'warehouse')}
             </div>
             <div>
-              <div style="font-weight:800;font-size:1.2rem;color:var(--text-primary);line-height:1.2">${group.name}</div>
+              <div style="font-weight:800;font-size:1.1rem;color:var(--text-primary);line-height:1.5">${group.name}</div>
               <div style="font-size:0.9rem;color:var(--text-muted)">${productList.length} ชนิด · ${UI.currency(productList.reduce((a, p) => a + p.totalQty, 0), 0)} หน่วยรวม</div>
             </div>
           </div>
@@ -488,9 +488,9 @@ PAGES['central-stock'] = {
             ${UI.image(p.product?.imageUrl, 'product-img')}
           </div>
           <!-- Basic Info -->
-          <div style="flex:1">
+          <div style="flex:1;min-width:0">
             <div style="font-size:0.8rem;color:var(--primary);font-weight:700;text-transform:uppercase">${p.product?.code || '-'}</div>
-            <div style="font-weight:800;font-size:1.1rem;line-height:1.2;color:var(--text-primary)">${p.product?.name || p.productId}</div>
+            <div style="font-weight:700;font-size:1rem;line-height:1.5;color:var(--text-primary)">${p.product?.name || p.productId}</div>
             <div style="font-size:0.9rem;color:var(--text-muted);margin-top:2px">${p.product?.category || ''}</div>
           </div>
           ${this._removeBtn(p.batches[0].warehouseId, p.productId)}
@@ -500,7 +500,7 @@ PAGES['central-stock'] = {
         <div style="display:flex;justify-content:space-between;align-items:baseline;padding:8px;background:var(--bg-card2);border-radius:8px">
           <div>
             <div style="font-size:0.8rem;color:var(--text-muted);text-transform:uppercase">ยอดรวมคงเหลือ</div>
-            <div style="font-size:1.8rem;font-weight:900;color:${barColor};line-height:1">${UI.currency(qty, 0)} <span style="font-size:0.85rem;font-weight:400;color:var(--text-secondary)">${p.unit}</span></div>
+            <div style="font-size:1.4rem;font-weight:800;color:${barColor};line-height:1.35">${UI.currency(qty, 0)} <span style="font-size:0.85rem;font-weight:400;color:var(--text-secondary)">${p.unit}</span></div>
           </div>
           <div style="text-align:right">
             <div style="font-size:0.8rem;color:var(--text-muted);text-transform:uppercase">มูลค่ารวม</div>

@@ -284,19 +284,19 @@ PAGES['billing'] = {
                 <div style="display:flex; align-items:center; gap:8px; flex:1 1 150px; min-width:0;">
                   ${UI.image(it.product?.imageUrl, '', 'width:32px; height:32px; border-radius:4px; object-fit:cover; border:1px solid var(--border-light); box-shadow:0 2px 4px rgba(0,0,0,0.05); flex-shrink:0;')}
                   <div style="display:flex; flex-direction:column; overflow:hidden;">
-                    <span style="font-weight:600; color:var(--text-primary); font-size:0.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${it.product?.name}</span>
+                    <span style="font-weight:600; color:var(--text-primary); font-size:0.85rem;">${it.product?.name}</span>
                     <span style="font-size:0.65rem; color:var(--text-muted);"><span style="font-family:monospace">[${it.product?.code || '-'}]</span></span>
                   </div>
                 </div>
-                <div style="display:flex; gap:12px; align-items:center; text-align:right; font-weight:600; margin-left:8px; flex-shrink:0;">
+                <div style="display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:flex-end; text-align:right; font-weight:600; margin-left:auto; max-width:100%;">
                   <label style="display:flex; align-items:center; gap:4px; margin:0; color:var(--text-secondary); font-weight:400">
                     <input type="number" inputmode="numeric" min="0" max="${it.free}" step="1" value="${it.pick}" aria-label="จำนวน ${UI.esc(it.product?.name)}"
                       onfocus="this.select()" oninput="PAGES.billing.setPick(${i}, '${it.productId}', this.value)" onchange="PAGES.billing.setPick(${i}, '${it.productId}', this.value, true)"
-                      style="width:68px; height:36px; padding:4px 6px; text-align:right; font-size:0.95rem; font-weight:700; color:var(--primary)" />
+                      style="width:72px; height:36px; padding:4px 8px; border:1px solid var(--border); border-radius:8px; background:#fff; font-family:var(--font); text-align:right; font-size:0.95rem; font-weight:700; color:var(--primary)" />
                     <span style="white-space:nowrap">/ ${UI.currency(it.free, 0)} ${it.product?.unit || 'หน่วย'}</span>
                   </label>
-                  <div style="width:65px; color:#BE185D;"><span style="font-size:0.6rem; font-weight:400; color:var(--text-muted);">คอม</span><br/><span class="pk-comm"></span></div>
-                  <div style="width:65px; color:var(--success);"><span style="font-size:0.6rem; font-weight:400; color:var(--text-muted);">ราคา</span><br/><span class="pk-amt"></span></div>
+                  <div style="min-width:65px; white-space:nowrap; color:#BE185D;"><span style="font-size:0.7rem; font-weight:400; color:var(--text-muted);">คอม</span><br/><span class="pk-comm"></span></div>
+                  <div style="min-width:65px; white-space:nowrap; color:var(--success);"><span style="font-size:0.7rem; font-weight:400; color:var(--text-muted);">ราคา</span><br/><span class="pk-amt"></span></div>
                 </div>
               </div>
               `;
@@ -375,7 +375,7 @@ PAGES['billing'] = {
       
       <div style="background:var(--bg-card2); padding:15px; border-radius:12px; margin-top:15px; border:2px solid var(--primary); text-align:center;">
          <div class="text-muted" style="font-size:0.9rem; font-weight:bold;">ยอดรวมที่ต้องชำระทั้งสิ้น</div>
-         <div class="fw-bold" style="font-size:2.5rem; color:var(--primary)" id="fin-grand-total">฿${UI.currency(b._totalAmt)}</div>
+         <div class="fw-bold" style="font-size:1.8rem; color:var(--primary)" id="fin-grand-total">฿${UI.currency(b._totalAmt)}</div>
          <input type="hidden" id="fin-grand-val" value="${b._totalAmt}" />
       </div>
       

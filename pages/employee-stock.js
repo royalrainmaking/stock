@@ -375,7 +375,7 @@ PAGES['employee-stock'] = {
                 ${UI.avatar(emp.avatar, emp.displayName, 46)}
               </div>
               <div>
-                <div style="font-weight:800;font-size:1.2rem;line-height:1.2;color:var(--text-primary)">${emp.displayName || 'พนักงาน'}</div>
+                <div style="font-weight:700;font-size:1.1rem;line-height:1.5;color:var(--text-primary)">${emp.displayName || 'พนักงาน'}</div>
                 <div style="font-size:0.95rem;color:var(--primary);font-weight:600;display:flex;align-items:center;gap:4px">
                   <span class="material-icons" style="font-size:16px">store</span> ${wh.name}
                 </div>
@@ -434,7 +434,7 @@ PAGES['employee-stock'] = {
   // ปุ่มแก้ไขล็อต เห็นเฉพาะแอดมิน
   _editLotBtn(p, b) {
     if (!AUTH.isAdmin()) return '';
-    return `<button class="btn-icon" style="padding:2px;vertical-align:middle" onclick="PAGES['employee-stock'].editLot('${b.warehouseId}', '${b.productId}', '${b.expiryDate || ''}')" title="แก้ไขล็อตนี้" aria-label="แก้ไขล็อตนี้"><span class="material-icons" style="font-size:16px">edit</span></button>${this._removeBtn(b.warehouseId, b.productId, b.expiryDate || '9999-12-31')}`;
+    return `<span style="display:inline-flex;gap:4px;vertical-align:middle;margin-left:4px"><button class="btn-icon" style="padding:2px;vertical-align:middle" onclick="PAGES['employee-stock'].editLot('${b.warehouseId}', '${b.productId}', '${b.expiryDate || ''}')" title="แก้ไขล็อตนี้" aria-label="แก้ไขล็อตนี้"><span class="material-icons" style="font-size:16px">edit</span></button>${this._removeBtn(b.warehouseId, b.productId, b.expiryDate || '9999-12-31')}</span>`;
   },
 
   editLot(whId, productId, expiry) {
@@ -489,7 +489,7 @@ PAGES['employee-stock'] = {
               <span style="font-family:monospace;font-weight:700">${UI.dateStr(b.expiryDate) || 'ไม่ระบุ'}</span>
               <small style="color:${st.color};font-size:0.6rem">(${st.label})</small>
             </div>
-            <div style="font-weight:800;color:var(--text-primary)">${UI.currency(b.qty, 0)} <small style="font-weight:400">หน่วย</small> ${this._editLotBtn(p, b)}</div>
+            <div style="font-weight:800;color:var(--text-primary);white-space:nowrap">${UI.currency(b.qty, 0)} <small style="font-weight:400">หน่วย</small> ${this._editLotBtn(p, b)}</div>
           </div>
           <div style="display:flex;justify-content:space-between;font-size:0.68rem;color:var(--text-muted)">
              <span>ฝากคืน: ${UI.currency(b.consigned || 0, 0)}</span>
@@ -507,7 +507,7 @@ PAGES['employee-stock'] = {
           </div>
           <div style="flex:1">
             <div style="font-size:0.75rem;color:var(--primary);font-weight:700">${p.product?.code || '-'}</div>
-            <div style="font-weight:800;font-size:1.1rem;line-height:1.2">${p.product?.name || p.productId}</div>
+            <div style="font-weight:700;font-size:1rem;line-height:1.5">${p.product?.name || p.productId}</div>
             <div style="font-size:0.7rem;color:var(--text-muted)">${p.product?.category || ''}</div>
           </div>
           ${p.batches.length > 1 ? this._removeBtn(p.batches[0].warehouseId, p.productId) : ''}
@@ -516,15 +516,15 @@ PAGES['employee-stock'] = {
         <div style="background:var(--bg-card2);padding:12px;border-radius:10px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px">
           <div style="border-right:1px solid var(--border)">
              <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase">ถือครอง</div>
-             <div style="font-size:1.3rem;font-weight:900;color:${barColor};line-height:1">${UI.currency(qty, 0)} <small style="font-weight:400;font-size:0.75rem">${p.unit}</small></div>
+             <div style="font-size:1.1rem;font-weight:800;color:${barColor};line-height:1.4">${UI.currency(qty, 0)} <small style="font-weight:400;font-size:0.75rem">${p.unit}</small></div>
           </div>
           <div style="border-right:1px solid var(--border);padding-left:6px">
              <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase">ฝากคืน</div>
-             <div style="font-size:1.3rem;font-weight:900;color:var(--warning);line-height:1">${UI.currency(p.totalConsigned || 0, 0)} <small style="font-weight:400;font-size:0.75rem;color:var(--text-secondary)">${p.unit}</small></div>
+             <div style="font-size:1.1rem;font-weight:800;color:var(--warning);line-height:1.4">${UI.currency(p.totalConsigned || 0, 0)} <small style="font-weight:400;font-size:0.75rem;color:var(--text-secondary)">${p.unit}</small></div>
           </div>
           <div style="padding-left:6px">
              <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase">ขายสุทธิ</div>
-             <div style="font-size:1.3rem;font-weight:900;color:var(--success);line-height:1">${UI.currency(sold, 0)} <small style="font-weight:400;font-size:0.75rem;color:var(--text-secondary)">${p.unit}</small></div>
+             <div style="font-size:1.1rem;font-weight:800;color:var(--success);line-height:1.4">${UI.currency(sold, 0)} <small style="font-weight:400;font-size:0.75rem;color:var(--text-secondary)">${p.unit}</small></div>
           </div>
         </div>
 
