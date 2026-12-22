@@ -375,23 +375,26 @@ button { cursor: pointer; font-family: var(--font); }
 .sidebar-item:hover .sidebar-icon { background: rgba(26,115,232,0.12); }
 .sidebar-item.active .sidebar-icon { background: rgba(26,115,232,0.16); }
 
-/* Per-section icon colors */
-.sidebar-icon.ic-overview { background: #E8F0FE; color: var(--c-overview); }
-.sidebar-icon.ic-transaction { background: #E6F4EA; color: var(--c-transaction); }
-.sidebar-icon.ic-finance { background: #FCE4EC; color: var(--c-finance); }
-.sidebar-icon.ic-stock { background: #FFF8E1; color: var(--c-stock); }
-.sidebar-icon.ic-history { background: #F3E5F5; color: var(--c-history); }
-.sidebar-icon.ic-shop { background: #FFF3E0; color: var(--c-shop); }
-.sidebar-icon.ic-admin { background: #FCE8E6; color: var(--c-admin); }
-.sidebar-icon.ic-account { background: #ECEFF1; color: var(--c-account); }
-.sidebar-item.active .sidebar-icon.ic-overview,
-.sidebar-item.active .sidebar-icon.ic-transaction,
-.sidebar-item.active .sidebar-icon.ic-finance,
-.sidebar-item.active .sidebar-icon.ic-stock,
-.sidebar-item.active .sidebar-icon.ic-history,
-.sidebar-item.active .sidebar-icon.ic-shop,
-.sidebar-item.active .sidebar-icon.ic-admin,
-.sidebar-item.active .sidebar-icon.ic-account { filter: brightness(1.05) saturate(1.2); }
+/* ── สีประจำหมวดเมนู ───────────────────
+   แก้สีที่นี่ที่เดียว: --g1 สีบน, --g2 สีล่าง, --gt สีตัวหนังสือ, --gb พื้นเมนูที่เปิดอยู่, --gi สีไอคอน */
+.ic-overview    { --g1:#4C8BFF; --g2:#2E54FF; --gt:#1F3FD1; --gb:#EAF0FF; --gi:#fff; } /* ภาพรวม */
+.ic-transaction { --g1:#01EC98; --g2:#01934F; --gt:#00693A; --gb:#E3FAEF; --gi:#fff; } /* การทำรายการ */
+.ic-finance     { --g1:#FF759D; --g2:#DE0961; --gt:#B0064C; --gb:#FFEBF1; --gi:#fff; } /* การเงิน */
+.ic-stock       { --g1:#FCBD03; --g2:#FF6A37; --gt:#A63C10; --gb:#FFF3DC; --gi:#3B1600; } /* ตรวจสอบสต็อก */
+.ic-history     { --g1:#D28DFF; --g2:#C546EC; --gt:#8A1BAD; --gb:#F8ECFF; --gi:#fff; } /* ประวัติรายการ */
+.ic-shop        { --g1:#00A1BF; --g2:#056476; --gt:#056476; --gb:#E0F5F9; --gi:#fff; } /* ระบบร้านค้า */
+.ic-admin       { --g1:#FE5759; --g2:#D30607; --gt:#B30506; --gb:#FFECEC; --gi:#fff; } /* จัดการระบบ */
+.ic-account     { --g1:#B7B7B7; --g2:#777777; --gt:#4A4A4A; --gb:#EFEFEF; --gi:#fff; } /* บัญชีผู้ใช้ */
+
+.sidebar-section[class*="ic-"] { color: var(--gt); }
+.sidebar-item[class*="ic-"] .sidebar-icon,
+.page[class*="ic-"] .page-title-icon {
+  background: linear-gradient(180deg, var(--g1) -20%, var(--g2) 85%) !important;
+  color: var(--gi) !important; box-shadow: none;
+}
+.sidebar-item[class*="ic-"]:hover { color: var(--gt); background: var(--gb); }
+.sidebar-item[class*="ic-"].active { color: var(--gt); background: var(--gb); box-shadow: none; }
+.sidebar-item[class*="ic-"].active::before { background: var(--g2); }
 
 /* ── Page Content ────────────────────── */
 .page-content {

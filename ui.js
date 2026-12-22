@@ -438,10 +438,10 @@ function buildSidebar() {
   container.innerHTML = menu.map(section => {
     const icClass = SECTION_ICON_CLASS[section.section] || '';
     return `
-    <div class="sidebar-section">${section.section}</div>
+    <div class="sidebar-section ${icClass}">${section.section}</div>
     ${section.items.map(item => `
-      <button class="sidebar-item" data-page="${item.page}" onclick="showPage('${item.page}')">
-        <span class="sidebar-icon ${icClass}">
+      <button class="sidebar-item ${icClass}" data-page="${item.page}" onclick="showPage('${item.page}')">
+        <span class="sidebar-icon">
           <span class="material-icons">${item.icon}</span>
         </span>
         <span style="flex:1">${item.label}</span>
@@ -449,6 +449,10 @@ function buildSidebar() {
       </button>
     `).join('')}
   `}).join('');
+  // ไอคอนหัวหน้าเพจใช้สีเดียวกับหมวดในเมนู
+  menu.forEach(section => section.items.forEach(item => {
+    document.getElementById('page-' + item.page)?.classList.add(SECTION_ICON_CLASS[section.section]);
+  }));
   UI.refreshBadges();
 }
 
