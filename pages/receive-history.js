@@ -78,7 +78,7 @@ PAGES['receive-history'] = {
           </div>
           <div class="form-group" style="flex:1;min-width:200px">
             <label>ค้นหา (เลขอ้างอิง, พาร์ทเนอร์)</label>
-            <input type="text" id="rh-query" placeholder="ระบุคำค้นหา..." oninput="PAGES['receive-history'].applyFilters()" />
+            <input type="text" id="rh-query" placeholder="ระบุคำค้นหา..." oninput="PAGES['receive-history'].searchSoon()" />
           </div>
           <button type="submit" class="btn btn-primary" style="height:42px">
             <span class="material-icons">search</span> ค้นหา
@@ -97,8 +97,8 @@ PAGES['receive-history'] = {
     const end = new Date();
     const start = new Date();
     start.setDate(start.getDate() - 30);
-    document.getElementById('rh-start-date').value = start.toISOString().split('T')[0];
-    document.getElementById('rh-end-date').value = end.toISOString().split('T')[0];
+    document.getElementById('rh-start-date').value = UI.isoDate(start);
+    document.getElementById('rh-end-date').value = UI.isoDate(end);
     
     await this.load();
   },
@@ -140,14 +140,16 @@ PAGES['receive-history'] = {
     };
 
     try {
+      const seq = this._seq = (this._seq || 0) + 1;
       const res = await API._call('getReceiveHistory', filters);
+      if (seq !== this._seq) return; // มีการค้นใหม่กว่านี้แล้ว
       let data = res.history || [];
 
       // Manual client-side filter for query and employee
       const emp = document.getElementById('rh-employee')?.value;
       if (filters.query || emp) {
         data = data.filter(h => {
-          const matchQuery = !filters.query || (h.docNo || '').toLowerCase().includes(filters.query) || (h.supplier || '').toLowerCase().includes(filters.query);
+          const matchQuery = !filters.query || [h.docNo, h.poNo, h.taxInvoiceNo, h.supplier].some(v => String(v || '').toLowerCase().includes(filters.query));
           const matchEmp = !emp || h.username === emp;
           return matchQuery && matchEmp;
         });
@@ -161,6 +163,7 @@ PAGES['receive-history'] = {
           emps.map(e => `<option value="${e}">${e}</option>`).join('');
       }
 
+      this._history = data;
       if (!data.length) {
         el.innerHTML = UI.emptyState('history', 'ไม่พบประวัติการรับสินค้า', 'ลองเปลี่ยนเงื่อนไขการค้นหาหรือช่วงวันที่');
         document.getElementById('rh-sum-count').textContent = '0';
@@ -169,7 +172,6 @@ PAGES['receive-history'] = {
         return;
       }
 
-      this._history = data;
       this.renderTable(data);
     } catch(e) {
        el.innerHTML = `<div class="alert alert-danger">Error: ${e.message}</div>`;
@@ -277,7 +279,14 @@ PAGES['receive-history'] = {
     `;
   },
 
+  // รอให้พิมพ์เสร็จก่อนค่อยเรียกข้อมูล
+  searchSoon() {
+    clearTimeout(this._searchTimer);
+    this._searchTimer = setTimeout(() => this.fetchAndRender(), 350);
+  },
+
   applyFilters(e) {
+    clearTimeout(this._searchTimer);
     if (e) e.preventDefault();
     this.fetchAndRender();
   },
@@ -714,7 +723,7 @@ PAGES['receive-history'] = {
           </td>
           <td class="td-right fw-bold" id="rh-edit-tot-${idx}" style="font-size:0.95rem">฿${UI.currency(totalItem, 2)}</td>
           <td class="td-center">
-            <input type="date" value="${it.expiryDate ? String(it.expiryDate).split('T')[0] : ''}" style="width:125px;height:30px;padding:4px;font-size:0.8rem;border:1px solid var(--border);border-radius:4px" onchange="PAGES['receive-history'].updateEditItem(${idx}, 'expiryDate', this.value)" />
+            <input type="date" value="${UI.isoDate(it.expiryDate)}" style="width:125px;height:30px;padding:4px;font-size:0.8rem;border:1px solid var(--border);border-radius:4px" onchange="PAGES['receive-history'].updateEditItem(${idx}, 'expiryDate', this.value)" />
           </td>
           <td class="td-center">
             <button type="button" class="btn btn-danger btn-icon" style="width:26px;height:26px;padding:0;min-width:auto" onclick="PAGES['receive-history'].removeEditItem(${idx})"><span class="material-icons" style="font-size:14px">close</span></button>

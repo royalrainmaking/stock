@@ -7,6 +7,22 @@ PAGES['logs'] = {
   _total: 0,
   _page: 1,
   _users: [],
+  // [ค่า action ในระบบ (คั่นด้วย ,), ชื่อที่แสดง]
+  _types: [
+    ['login', 'เข้าสู่ระบบ'],
+    ['receive,updateReceive', 'รับสินค้า'],
+    ['transfer_req,transfer_confirm,transfer_reject', 'เบิกสินค้า'],
+    ['order,reviewOrder', 'คำสั่งซื้อ'],
+    ['movement', 'ย้ายคลัง'],
+    ['consign,cancel_consign', 'ฝากสินค้า'],
+    ['billing,voidBilling,updateBillingDate', 'คิดเงิน / ยกเลิกบิล'],
+    ['issueTaxInvoice,cancelTaxInvoice', 'ใบกำกับภาษี'],
+    ['adjust,adjust_batch,applyStockCheck,stock_check,rebuild_central', 'เช็ค / ปรับยอดสต็อก'],
+    ['returnFromShop,swapShopStock,createShop,updateShop,deleteShop', 'ร้านค้า'],
+    ['createProduct,updateProduct,deleteProduct,deleteProducts,saveProductOrder,createSet,updateSet,deleteSet,create_set,update_set,delete_set', 'สินค้า / เซ็ต'],
+    ['createUser,updateUser,deleteUser,changePassword,createWarehouse,updateWarehouse,deleteWarehouse', 'ผู้ใช้ / คลัง'],
+    ['backup,restore', 'สำรอง / กู้คืนข้อมูล'],
+  ],
 
   async render() {
     const el = document.getElementById('page-logs');
@@ -46,12 +62,7 @@ PAGES['logs'] = {
             <label>ประเภท</label>
             <select id="log-action">
               <option value="">-- ทุกประเภท --</option>
-              <option value="login">เข้าสู่ระบบ</option>
-              <option value="receive">รับสินค้า</option>
-              <option value="transfer">เบิกสินค้า</option>
-              <option value="consign">ฝากสินค้า</option>
-              <option value="billing">คิดเงิน</option>
-              <option value="adjust">ปรับยอด</option>
+              ${this._types.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}
             </select>
           </div>
           <button type="submit" class="btn btn-primary" style="height:42px">
@@ -153,16 +164,22 @@ PAGES['logs'] = {
     `;
   },
 
-  exportCSV() {
+  async exportCSV() {
     if (!this._logs.length) return UI.toast('ไม่มีข้อมูล', 'warning');
+    const val = id => document.getElementById(id)?.value;
+    let all;
+    try {
+      UI.loading(true);
+      all = (await API.getLogs(val('log-start'), val('log-end'), val('log-user'), val('log-action'), 1, true)).logs || [];
+    } catch (e) { return UI.toast(e.message, 'error'); } finally { UI.loading(false); }
     const headers = ['วันที่/เวลา', 'ผู้ใช้', 'ประเภท', 'รายละเอียด'];
-    const rows = this._logs.map(l => [UI.dateTimeStr(l.ts), l.username, l.action, l.detail]);
+    const rows = all.map(l => [UI.dateTimeStr(l.ts), l.username, l.action, l.detail]);
     const csv = [headers, ...rows].map(r => r.map(v => `"${(String(v)||'').replace(/"/g, '""')}"`).join(',')).join('\n');
     const blob = new Blob(['\ufeff'+csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = `system_log_${UI.todayISO()}.csv`;
     link.click();
-    UI.toast('ส่งออก CSV เรียบร้อย ✅', 'success');
+    UI.toast(`ส่งออก CSV ${UI.currency(all.length, 0)} รายการ ✅`, 'success');
   }
 };

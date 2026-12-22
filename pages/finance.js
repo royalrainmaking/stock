@@ -78,7 +78,7 @@ PAGES['finance'] = {
     `;
 
     await this.loadEmployees();
-    await this.load();
+    await this.load(true); // ดึงใหม่ทุกครั้งที่เปิดหน้า ไม่ใช้ข้อมูลเก่าค้าง
   },
 
   async loadEmployees() {
@@ -215,7 +215,7 @@ PAGES['finance'] = {
     const categories = [...predefinedCategories, ...Array.from(dynamicCategories)];
 
     // Determine which employees to show
-    let activeEmployees = this._employees;
+    let activeEmployees = [...this._employees];
     if (this._filterEmployee) {
        activeEmployees = this._employees.filter(e => e.id === this._filterEmployee);
     }

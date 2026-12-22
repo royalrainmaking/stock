@@ -46,7 +46,7 @@ PAGES['receive-goods'] = {
           <div class="form-row">
             <div class="form-group"><label>วันที่รับสินค้า</label>
               ${AUTH.isAdmin() 
-                ? `<input type="date" id="rg-date" value="${new Date().toISOString().split('T')[0]}" style="height:45px; width:100%; border-radius:12px; padding:0 16px; border:1px solid var(--border)" />`
+                ? `<input type="date" id="rg-date" value="${UI.todayISO()}" style="height:45px; width:100%; border-radius:12px; padding:0 16px; border:1px solid var(--border)" />`
                 : `<div style="padding:10px 14px; background:var(--bg-card2); border:1px solid var(--border); border-radius:var(--radius-sm); font-size:0.95rem; font-weight:700; color:var(--text-secondary)">${new Date().toLocaleDateString('th-TH', {year:'numeric', month:'long', day:'numeric'})}</div>`
               }
             </div>

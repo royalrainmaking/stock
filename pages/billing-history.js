@@ -46,11 +46,11 @@ PAGES['billing-history'] = {
         <form id="bh-filter-form" onsubmit="PAGES['billing-history'].applyFilters(event)">
           <div class="form-group" style="width:150px">
             <label>วันที่เริ่มต้น</label>
-            <input type="date" id="bh-start-date" value="${this._filters.startDate}" onchange="PAGES['billing-history'].applyFilters()" />
+            <input type="date" id="bh-start-date" value="${this._filters.startDate}" onchange="PAGES['billing-history'].load()" />
           </div>
           <div class="form-group" style="width:150px">
             <label>วันที่สิ้นสุด</label>
-            <input type="date" id="bh-end-date" value="${this._filters.endDate}" onchange="PAGES['billing-history'].applyFilters()" />
+            <input type="date" id="bh-end-date" value="${this._filters.endDate}" onchange="PAGES['billing-history'].load()" />
           </div>
           <div class="form-group" style="width:160px">
             <label>พนักงาน</label>
@@ -92,15 +92,47 @@ PAGES['billing-history'] = {
       
       const emps = Array.from(new Set(this._billings.map(b => b.employee?.displayName))).filter(Boolean).sort();
       const empSelect = document.getElementById('bh-employee');
+      const keepEmp = empSelect?.value;
       if (empSelect) {
         empSelect.innerHTML = '<option value="">-- ทั้งหมด --</option>' + 
           emps.map(e => `<option value="${e}">${e}</option>`).join('');
+        if (emps.includes(keepEmp)) empSelect.value = keepEmp;
       }
 
       this.applyFilters();
     } catch(e) {
       container.innerHTML = `<div class="alert alert-danger"><span class="material-icons" style="font-size:16px;vertical-align:middle;margin-right:4px">warning</span>${e.message}</div>`;
     }
+  },
+
+  // ยอดของบิล 1 ใบ ใช้ทั้งสรุปด้านบนและในตาราง
+  // ใช้ราคาทุนที่เก็บไว้ในบิล บิลเก่าที่ไม่ได้เก็บไว้ใช้ราคาทุนปัจจุบัน
+  _calcBill(b) {
+    const r = { pieces: 0, setQty: 0, cost: 0, agentComm: 0, total: Number(b.totalAmt) || 0 };
+    const items = JSON.parse(b.items || '[]');
+    if (!items.length) { r.pieces = b.isShop ? Number(b.totalUnits) || 0 : 0; return r; }
+    items.forEach(it => {
+      const qty = Number(it.sold) || 0;
+      const p = this._mergedProducts.find(x => x.id === it.productId) || {};
+      let cost = Number(p.costVat) || 0, wholesale = Number(p.sellWholesale) || 0, pieces = 1;
+      if (p.isSet) {
+        cost = wholesale = pieces = 0;
+        r.setQty += qty;
+        (p.items || []).forEach(c => {
+          const cp = (c.allowedProducts?.length && this._products.find(x => c.allowedProducts.includes(x.id))) ||
+            this._products.find(x => c.category && x.category === c.category) || {};
+          const n = Number(c.qty) || 0;
+          pieces += n;
+          cost += (Number(cp.costVat) || 0) * n;
+          wholesale += (Number(cp.sellWholesale) || 0) * n;
+        });
+      }
+      if (it.costVat !== undefined) cost = Number(it.costVat) || 0;
+      r.pieces += pieces * qty;
+      r.cost += cost * qty;
+      r.agentComm += ((Number(it.pricePerUnit) || wholesale) - cost) * qty;
+    });
+    return r;
   },
 
   applyFilters(e) {
@@ -116,44 +148,11 @@ PAGES['billing-history'] = {
     });
 
     // Update stats
-    const totalCount = filtered.length;
-    let sumPieces = 0;
-    let sumCost = 0;
-    let sumWholesale = 0;
-    let sumAgentComm = 0;
-    let sumSaleComm = 0;
-
-    filtered.forEach(b => {
-      const items = JSON.parse(b.items || '[]');
-      items.forEach(it => {
-        const qty = Number(it.sold) || 0;
-        const p = this._mergedProducts.find(x => x.id === it.productId) || {};
-        let cost = 0, wholesale = 0, saleComm = 0, pieces = 0;
-
-        if (p.isSet && p.items) {
-          p.items.forEach(subIt => {
-            let subP = null;
-            if (subIt.allowedProducts?.length) subP = this._products.find(x => subIt.allowedProducts.includes(x.id));
-            if (!subP && subIt.category) subP = this._products.find(x => x.category === subIt.category);
-            const subQty = Number(subIt.qty) || 0;
-            pieces += subQty;
-            if (subP) {
-              cost += (Number(subP.costVat) || 0) * subQty;
-              wholesale += (Number(subP.sellWholesale) || 0) * subQty;
-            }
-          });
-          const billedPrice = Number(it.pricePerUnit) || wholesale;
-          sumCost += cost * qty;
-          sumWholesale += billedPrice * qty; // Use billed price or fallback
-          sumAgentComm += (wholesale - cost) * qty;
-          sumPieces += pieces * qty;
-        } else {
-          sumCost += (Number(p.costVat) || 0) * qty;
-          sumWholesale += (Number(it.pricePerUnit) || Number(p.sellWholesale) || 0) * qty;
-          sumAgentComm += ((Number(it.pricePerUnit) || Number(p.sellWholesale) || 0) - (Number(p.costVat) || 0)) * qty;
-          sumPieces += qty;
-        }
-      });
+    const totalCount = filtered.filter(b => b.status !== 'void').length;
+    const sum = { pieces: 0, cost: 0, agentComm: 0, total: 0 };
+    filtered.filter(b => b.status !== 'void').forEach(b => {
+      const c = this._calcBill(b);
+      Object.keys(sum).forEach(k => sum[k] += c[k]);
     });
 
     const animateStat = (id, val, isCurrency = true) => {
@@ -167,10 +166,10 @@ PAGES['billing-history'] = {
     };
 
     animateStat('bh-sum-count', totalCount, false);
-    animateStat('bh-sum-pieces', sumPieces, false);
-    animateStat('bh-sum-cost', sumCost);
-    animateStat('bh-sum-agent', sumAgentComm);
-    animateStat('bh-sum-value', sumWholesale);
+    animateStat('bh-sum-pieces', sum.pieces, false);
+    animateStat('bh-sum-cost', sum.cost);
+    animateStat('bh-sum-agent', sum.agentComm);
+    animateStat('bh-sum-value', sum.total);
 
     this.renderList(filtered);
   },
@@ -198,52 +197,23 @@ PAGES['billing-history'] = {
           <tbody>
             ${data.map((b, idx) => {
               const items = JSON.parse(b.items || '[]');
-              let tCost = 0, tWholesale = 0, tSaleComm = 0, tAgentComm = 0, totalPieces = 0, setQty = 0;
-              
-              items.forEach(it => {
-                const qty = Number(it.sold) || 0;
-                const p = this._mergedProducts?.find(x => x.id === it.productId) || {};
-                let cost = 0, wholesale = 0, saleComm = 0, pieces = 0;
-
-                if (p.isSet && p.items) {
-                  setQty += qty;
-                  p.items.forEach(subIt => {
-                    let subP = null;
-                    if (subIt.allowedProducts?.length) subP = this._products?.find(x => subIt.allowedProducts.includes(x.id));
-                    if (!subP && subIt.category) subP = this._products?.find(x => x.category === subIt.category);
-                    const subQty = Number(subIt.qty) || 0;
-                    pieces += subQty;
-                    if (subP) {
-                      cost += (Number(subP.costVat) || 0) * subQty;
-                      wholesale += (Number(subP.sellWholesale) || 0) * subQty;
-                      saleComm += (Number(subP.sellCommission) || 0) * subQty;
-                    }
-                  });
-                  const billedPrice = Number(it.pricePerUnit) || wholesale;
-                  tCost += cost * qty;
-                  tWholesale += billedPrice * qty;
-                  tAgentComm += (billedPrice - cost) * qty; // Ensure mathematically correct
-                  totalPieces += pieces * qty;
-                } else {
-                  const billedPrice = Number(it.pricePerUnit) || Number(p.sellWholesale) || 0;
-                  const cost = Number(p.costVat) || 0;
-                  tCost += cost * qty;
-                  tWholesale += billedPrice * qty;
-                  tAgentComm += (billedPrice - cost) * qty; // Ensure mathematically correct
-                  totalPieces += qty;
-                }
-              });
+              const isVoid = b.status === 'void';
+              const canVoid = AUTH.isAdmin() && !isVoid && items.length > 0;
+              const { pieces: totalPieces, setQty, cost: tCost, agentComm: tAgentComm } = this._calcBill(b);
 
               return `
-              <tr class="animate-in" style="animation-delay: ${idx * 0.03}s; border-bottom:1px solid var(--border-light)">
+              <tr class="animate-in" style="${isVoid ? 'opacity:0.6;' : ''}animation-delay: ${idx * 0.03}s; border-bottom:1px solid var(--border-light)">
                 <td style="font-size:0.82rem">
                   <div class="fw-bold" style="display:flex; align-items:center; gap:4px">
                     ${UI.dateStr(b.date)}
-                    ${AUTH.isAdmin() ? `<span class="material-icons text-primary" style="font-size:14px; cursor:pointer;" onclick="PAGES['billing-history'].editDate('${b.id}', '${b.date}')" title="แก้ไขวันที่">edit</span>` : ''}
+                    ${AUTH.isAdmin() && !isVoid && !b.taxInvoiceNo ? `<span class="material-icons text-primary" style="font-size:14px; cursor:pointer;" onclick="PAGES['billing-history'].editDate('${b.id}', '${b.date}')" title="แก้ไขวันที่">edit</span>` : ''}
                   </div>
                   <div style="font-size:0.75rem;color:var(--text-muted)">${UI.dateTimeParts(b.createdAt).time} น.</div>
                 </td>
-                <td style="font-family:monospace;font-size:0.8rem;color:var(--primary)">${b.id}</td>
+                <td style="font-family:monospace;font-size:0.8rem;color:var(--primary)">${b.id}
+                  ${isVoid ? `<div style="font-family:var(--font);margin-top:4px"><span class="badge badge-red">ยกเลิกแล้ว</span><div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px">${UI.esc(b.voidReason)}</div></div>` : ''}
+                  ${b.taxInvoiceNo ? `<div style="font-family:var(--font);margin-top:4px"><span class="badge badge-blue">${UI.esc(b.taxInvoiceNo)}</span></div>` : ''}
+                </td>
                 <td>
                   <div style="display:flex;align-items:center;gap:10px">
                     ${UI.avatar(b.employee?.avatar, b.employee?.displayName, 32)}
@@ -256,29 +226,30 @@ PAGES['billing-history'] = {
                 <td class="td-right">
                   <div class="fw-bold" style="color:var(--primary)">${UI.currency(totalPieces, 0)} ชิ้น</div>
                   ${setQty > 0 ? `<div style="font-size:0.75rem;color:var(--info);margin-top:2px;font-weight:600;"><span class="material-icons" style="font-size:12px;vertical-align:middle;">inventory_2</span> (มีเซ็ต ${UI.currency(setQty, 0)} เซ็ต)</div>` : ''}
-                  <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;">จาก ${items.length} รายการ</div>
+                  <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;">${b.isShop ? (Number(b.totalAmt) < 0 ? 'รับคืนจากร้านค้า' : 'ส่งเข้าร้านค้า') : `จาก ${items.length} รายการ`}</div>
                 </td>
                 <td class="td-right">
                   <div style="display:flex;flex-direction:column;gap:2px;font-size:0.75rem;">
                     <div style="display:flex;justify-content:space-between;width:140px;margin-left:auto;">
                       <span style="color:var(--text-muted)">ต้นทุน:</span>
-                      <span>฿${UI.currency(tCost, 2)}</span>
+                      <span>${b.isShop ? '-' : '฿' + UI.currency(tCost, 2)}</span>
                     </div>
                     <div style="display:flex;justify-content:space-between;width:140px;margin-left:auto;">
                       <span style="color:var(--text-muted)">คอมเอเจนซี่:</span>
-                      <span style="color:var(--pink)">฿${UI.currency(tAgentComm, 2)}</span>
+                      <span style="color:var(--pink)">${b.isShop ? '-' : '฿' + UI.currency(tAgentComm, 2)}</span>
                     </div>
                     <div style="display:flex;justify-content:space-between;width:140px;margin-left:auto;border-top:1px dashed var(--border-light);padding-top:2px;margin-top:2px;">
                       <span style="color:var(--text-muted)">รวม:</span>
-                      <span class="fw-bold" style="color:var(--success)">฿${UI.currency(b.totalAmt, 2)}</span>
+                      <span class="fw-bold" style="${isVoid ? 'text-decoration:line-through' : 'color:var(--success)'}">฿${UI.currency(b.totalAmt, 2)}</span>
                     </div>
                   </div>
                 </td>
                 <td class="td-center">
                   <div style="display:flex;gap:6px;justify-content:center">
-                    <button class="btn btn-primary btn-xs" onclick="PAGES['billing-history'].reprintBilling('${b.id}')">
+                    ${isVoid || b.isShop ? '' : `<button class="btn btn-primary btn-xs" onclick="PAGES['billing-history'].reprintBilling('${b.id}')">
                       <span class="material-icons">print</span> พิมพ์ใบเสร็จ
-                    </button>
+                    </button>`}
+                    ${canVoid ? `<button class="btn btn-secondary btn-xs" style="color:var(--danger);border-color:var(--danger)" onclick="PAGES['billing-history'].voidBill('${b.id}')">ยกเลิกบิล</button>` : ''}
                   </div>
                 </td>
               </tr>
@@ -415,6 +386,29 @@ PAGES['billing-history'] = {
       UI.loading(false);
       UI.toast('Reprint ไม่สำเร็จ: ' + e.message, 'error');
     }
+  },
+
+  async voidBill(id) {
+    const b = this._billings.find(x => x.id === id);
+    if (!b) return;
+    if (b.taxInvoiceNo) return UI.toast(`บิลนี้ออกใบกำกับภาษี ${b.taxInvoiceNo} แล้ว ต้องยกเลิกใบกำกับภาษีก่อน`, 'warning', 6000);
+    const units = JSON.parse(b.items || '[]').reduce((a, it) => a + (Number(it.sold) || 0), 0);
+    const paid = (Number(b.cashPaid) || 0) + (Number(b.transferPaid) || 0);
+    const reason = await UI.askReason('ยกเลิกบิล', `
+      <p><b>${UI.esc(b.employee?.displayName || '-')}</b> ยอด ฿${UI.currency(b.totalAmt)}<br><span class="text-muted">${UI.esc(b.id)}</span></p>
+      <ul style="margin:12px 0;padding-left:20px;line-height:1.7">
+        <li>สินค้า ${UI.currency(units, 0)} หน่วยกลับเข้าคลังพนักงาน</li>
+        <li>ยอดเงินของบิลนี้ถูกหักออกจากรายงานทั้งหมด</li>
+        <li>บิลยังอยู่ในประวัติ แต่ขึ้นว่ายกเลิกแล้ว</li>
+      </ul>
+      ${paid > 0 ? `<p style="color:#92400E">รับเงินไว้แล้ว ฿${UI.currency(paid)} ต้องคืนให้พนักงานเอง</p>` : ''}`, 'ยกเลิกบิลนี้');
+    if (!reason) return;
+    try {
+      UI.loading(true);
+      await API.voidBilling(id, reason);
+      UI.toast('ยกเลิกบิลแล้ว สินค้ากลับเข้าคลังพนักงาน', 'success');
+      await this.load();
+    } catch (e) { UI.toast(e.message, 'error', 6000); } finally { UI.loading(false); }
   },
 
   editDate(id, oldDate) {

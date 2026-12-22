@@ -116,8 +116,7 @@ PAGES['billing'] = {
           ...b,
           _stock: stock,
           _totalAmt: b.totalAmt,
-          _totalUnits: b.billed ? b.totalUnits : calcTotalUnits,
-          _calcTotalUnits: calcTotalUnits // Always keep the accurate calculation
+          _totalUnits: calcTotalUnits
         };
       });
       this.renderList();
@@ -163,6 +162,67 @@ PAGES['billing'] = {
     `;
   },
 
+  // สินค้าที่คิดเงินได้ของพนักงาน รวมทุกล็อต: free = จำนวนที่คิดได้, pick = จำนวนที่คิดรอบนี้
+  _groupStock(b) {
+    const g = {};
+    b._stock.forEach(s => {
+      const free = (Number(s.qty) || 0) - (Number(s.consigned) || 0);
+      if (free <= 0) return;
+      if (!g[s.productId]) g[s.productId] = { productId: s.productId, product: s.product, free: 0, pick: 0 };
+      g[s.productId].free += free;
+      g[s.productId].pick += free;
+    });
+    const order = id => { const i = (MASTER_DATA.products || []).findIndex(p => p.id === id); return i === -1 ? 9999 : i; };
+    return Object.values(g).sort((x, y) => order(x.product?.id) - order(y.product?.id));
+  },
+
+  _piecesPerUnit(p) {
+    return (p?.isSet && (p.setItems || []).reduce((sum, it) => sum + (Number(it.qty) || 0), 0)) || 1;
+  },
+
+  // แก้จำนวนที่จะคิดรอบนี้
+  setPick(idx, productId, value, done) {
+    const it = this._billings[idx]._pick.find(x => String(x.productId) === String(productId));
+    if (!it) return;
+    it.pick = Math.min(Math.max(Math.floor(Number(value) || 0), 0), it.free);
+    this.updatePick(idx, done ? null : productId);
+  },
+
+  setAllPick(idx, all) {
+    this._billings[idx]._pick.forEach(it => { it.pick = all ? it.free : 0; });
+    this.updatePick(idx);
+  },
+
+  // คำนวณยอดรอบนี้ใหม่และอัปเดตตัวเลขบนจอ (typing = ช่องที่กำลังพิมพ์ ไม่ไปแก้ทับ)
+  updatePick(idx, typing) {
+    const b = this._billings[idx];
+    const card = document.getElementById('billing-employee-card');
+    const sum = { zone: [0, 0], set: [0, 0] };
+    let units = 0, left = 0;
+    b._pick.forEach((it, k) => {
+      const comm = (Number(it.product?.sellCommission) || 0) * it.pick, amt = (Number(it.product?.sellWholesale) || 0) * it.pick;
+      const s = sum[it.product?.isSet ? 'set' : 'zone'];
+      s[0] += comm; s[1] += amt;
+      units += it.pick * this._piecesPerUnit(it.product);
+      left += (it.free - it.pick) * this._piecesPerUnit(it.product);
+      const row = card?.querySelector(`[data-pick="${k}"]`);
+      if (!row) return;
+      const input = row.querySelector('input');
+      if (it.productId !== typing) input.value = it.pick;
+      row.querySelector('.pk-comm').textContent = '฿' + UI.currency(comm);
+      row.querySelector('.pk-amt').textContent = '฿' + UI.currency(amt);
+      row.style.opacity = it.pick ? 1 : 0.5;
+    });
+    b._totalAmt = Math.round((sum.zone[1] + sum.set[1]) * 100) / 100;
+    b._totalUnits = units;
+    const put = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    Object.keys(sum).forEach(k => { put(`pk-${k}-comm`, 'คอม: ฿' + UI.currency(sum[k][0])); put(`pk-${k}-amt`, 'ราคา: ฿' + UI.currency(sum[k][1])); });
+    put('pk-units', `${UI.currency(units, 0)} ชิ้น`);
+    put('pk-left', `${UI.currency(left, 0)} ชิ้น`);
+    put('pk-comm', '฿' + UI.currency(sum.zone[0] + sum.set[0]));
+    put('pk-total', '฿' + UI.currency(b._totalAmt));
+  },
+
   selectEmployee(idx) {
     const container = document.getElementById('billing-employee-card');
     if (idx === undefined || idx === null || idx === '') {
@@ -172,23 +232,9 @@ PAGES['billing'] = {
     const i = parseInt(idx);
     const b = this._billings[i];
     
-    const groupedItems = {};
-    b._stock.forEach(s => {
-      const sold = s.qty - (s.consigned || 0);
-      if (!groupedItems[s.productId]) {
-        groupedItems[s.productId] = { product: s.product, sold: 0, setSource: 0 };
-      }
-      groupedItems[s.productId].sold += sold;
-    });
-    const itemsToBill = Object.values(groupedItems).filter(it => it.sold > 0);
+    const itemsToBill = b._pick = this._groupStock(b);
+    const rounds = (b.rounds || []).filter(r => r.totalAmt || r.totalUnits); // ไม่นับรายการที่รับชำระหนี้อย่างเดียว
 
-    itemsToBill.sort((a, b) => {
-      const idxA = MASTER_DATA.products ? MASTER_DATA.products.findIndex(p => p.id === a.product?.id) : -1;
-      const idxB = MASTER_DATA.products ? MASTER_DATA.products.findIndex(p => p.id === b.product?.id) : -1;
-      return (idxA === -1 ? 9999 : idxA) - (idxB === -1 ? 9999 : idxB);
-    });
-    const totalComm = itemsToBill.reduce((sum, it) => sum + (it.product?.sellCommission || 0) * it.sold, 0);
-    
     container.innerHTML = `
       <div class="card p-20" style="border-top: 4px solid ${b.billed ? 'var(--success)' : 'var(--primary)'}; max-width: 600px;">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px">
@@ -203,23 +249,39 @@ PAGES['billing'] = {
             </div>
           </div>
         </div>
+        ${rounds.length ? `
+          <div style="border:1px solid var(--border-light); border-radius:12px; padding:12px 15px; margin-bottom:16px; font-size:0.85rem">
+            <div style="display:flex; justify-content:space-between; font-weight:700; margin-bottom:6px">
+              <span>คิดเงินแล้ว ${rounds.length} รอบ</span>
+              <span>รวม ฿${UI.currency(rounds.reduce((sum, r) => sum + r.totalAmt, 0))}</span>
+            </div>
+            ${rounds.map((r, n) => `
+              <div style="display:flex; justify-content:space-between; color:var(--text-secondary); padding:2px 0">
+                <span>รอบที่ ${n + 1} เวลา ${UI.dateTimeParts(r.createdAt).time} น.</span>
+                <span>${UI.currency(r.totalUnits, 0)} ชิ้น ฿${UI.currency(r.totalAmt)}</span>
+              </div>`).join('')}
+          </div>` : ''}
         <div style="background:var(--bg-base); border-radius:12px; padding:15px; margin-bottom:20px">
           <div style="font-size:0.75rem; font-weight:800; color:var(--text-secondary); margin-bottom:12px; display:flex; align-items:center; gap:5px">
             <span class="material-icons" style="font-size:14px">inventory</span>
-            สรุปสินค้าคงเหลือ (หักฝากวาง)
+            เลือกจำนวนที่คิดเงินรอบนี้ (หักฝากวางแล้ว)
           </div>
+          ${itemsToBill.length ? `
+            <div style="display:flex; gap:8px; margin-bottom:10px">
+              <button class="btn btn-secondary btn-xs" onclick="PAGES.billing.setAllPick(${i}, true)">คิดทั้งหมด</button>
+              <button class="btn btn-secondary btn-xs" onclick="PAGES.billing.setAllPick(${i}, false)">ล้างเป็น 0</button>
+            </div>` : ''}
           ${(() => {
-            if (!itemsToBill.length) return '<div class="text-center text-muted" style="padding:10px; font-size:0.8rem">ไม่มีรายการที่ต้องคิดเงิน</div>';
+            if (!itemsToBill.length) return '<div class="text-center text-muted" style="padding:10px; font-size:0.8rem">ไม่มีสินค้าให้คิดเงิน ถ้าเบิกของเพิ่มแล้วจะคิดรอบใหม่ได้</div>';
             
             const zoneItems = itemsToBill.filter(it => !it.product?.isSet);
             const setItems = itemsToBill.filter(it => it.product?.isSet);
             let html = '';
 
             const renderItem = (it) => {
-              let displayStr = `${it.sold} <span style="font-size:0.65rem; font-weight:400;">${it.product?.unit || 'หน่วย'}</span>`;
               return `
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; margin-bottom:6px; padding-bottom:6px; border-bottom:1px dashed rgba(0,0,0,0.05)">
-                <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:0;">
+              <div data-pick="${itemsToBill.indexOf(it)}" style="display:flex; flex-wrap:wrap; gap:6px; justify-content:space-between; align-items:center; font-size:0.75rem; margin-bottom:6px; padding-bottom:6px; border-bottom:1px dashed rgba(0,0,0,0.05)">
+                <div style="display:flex; align-items:center; gap:8px; flex:1 1 150px; min-width:0;">
                   ${UI.image(it.product?.imageUrl, '', 'width:32px; height:32px; border-radius:4px; object-fit:cover; border:1px solid var(--border-light); box-shadow:0 2px 4px rgba(0,0,0,0.05); flex-shrink:0;')}
                   <div style="display:flex; flex-direction:column; overflow:hidden;">
                     <span style="font-weight:600; color:var(--text-primary); font-size:0.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${it.product?.name}</span>
@@ -227,66 +289,61 @@ PAGES['billing'] = {
                   </div>
                 </div>
                 <div style="display:flex; gap:12px; align-items:center; text-align:right; font-weight:600; margin-left:8px; flex-shrink:0;">
-                  <div style="width:65px; color:var(--primary);">${displayStr}</div>
-                  <div style="width:65px; color:#BE185D;"><span style="font-size:0.6rem; font-weight:400; color:var(--text-muted);">คอม</span><br/>฿${UI.currency((it.product?.sellCommission || 0) * it.sold)}</div>
-                  <div style="width:65px; color:var(--success);"><span style="font-size:0.6rem; font-weight:400; color:var(--text-muted);">ราคา</span><br/>฿${UI.currency((it.product?.sellWholesale || 0) * it.sold)}</div>
+                  <label style="display:flex; align-items:center; gap:4px; margin:0; color:var(--text-secondary); font-weight:400">
+                    <input type="number" inputmode="numeric" min="0" max="${it.free}" step="1" value="${it.pick}" aria-label="จำนวน ${UI.esc(it.product?.name)}"
+                      onfocus="this.select()" oninput="PAGES.billing.setPick(${i}, '${it.productId}', this.value)" onchange="PAGES.billing.setPick(${i}, '${it.productId}', this.value, true)"
+                      style="width:68px; height:36px; padding:4px 6px; text-align:right; font-size:0.95rem; font-weight:700; color:var(--primary)" />
+                    <span style="white-space:nowrap">/ ${UI.currency(it.free, 0)} ${it.product?.unit || 'หน่วย'}</span>
+                  </label>
+                  <div style="width:65px; color:#BE185D;"><span style="font-size:0.6rem; font-weight:400; color:var(--text-muted);">คอม</span><br/><span class="pk-comm"></span></div>
+                  <div style="width:65px; color:var(--success);"><span style="font-size:0.6rem; font-weight:400; color:var(--text-muted);">ราคา</span><br/><span class="pk-amt"></span></div>
                 </div>
               </div>
               `;
             };
 
             if (zoneItems.length > 0) {
-              const zoneTotal = zoneItems.reduce((sum, it) => sum + (it.product?.sellWholesale || 0) * it.sold, 0);
-              const zoneComm = zoneItems.reduce((sum, it) => sum + (it.product?.sellCommission || 0) * it.sold, 0);
               html += `<div style="font-size:0.75rem; font-weight:800; color:var(--primary); margin:10px 0 6px 0; padding-bottom:4px; border-bottom:2px solid var(--primary);">สินค้าเขต</div>`;
               html += zoneItems.map(renderItem).join('');
               html += `<div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; font-weight:800; background:rgba(0,0,0,0.02); padding:6px 8px; border-radius:4px; margin-top:4px; margin-bottom:8px; color:var(--text-secondary);">
                          <span>รวมสินค้าเขต</span>
-                         <span><span style="color:#BE185D;">คอม: ฿${UI.currency(zoneComm)}</span> | <span style="color:var(--success);">ราคา: ฿${UI.currency(zoneTotal)}</span></span>
+                         <span><span id="pk-zone-comm" style="color:#BE185D;"></span> | <span id="pk-zone-amt" style="color:var(--success);"></span></span>
                        </div>`;
             }
             if (setItems.length > 0) {
-              const setTotal = setItems.reduce((sum, it) => sum + (it.product?.sellWholesale || 0) * it.sold, 0);
-              const setComm = setItems.reduce((sum, it) => sum + (it.product?.sellCommission || 0) * it.sold, 0);
               html += `<div style="font-size:0.75rem; font-weight:800; color:var(--primary); margin:10px 0 6px 0; padding-bottom:4px; border-bottom:2px solid var(--primary);">สินค้าเซ็ท</div>`;
               html += setItems.map(renderItem).join('');
               html += `<div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; font-weight:800; background:rgba(0,0,0,0.02); padding:6px 8px; border-radius:4px; margin-top:4px; margin-bottom:8px; color:var(--text-secondary);">
                          <span>รวมสินค้าเซ็ท</span>
-                         <span><span style="color:#BE185D;">คอม: ฿${UI.currency(setComm)}</span> | <span style="color:var(--success);">ราคา: ฿${UI.currency(setTotal)}</span></span>
+                         <span><span id="pk-set-comm" style="color:#BE185D;"></span> | <span id="pk-set-amt" style="color:var(--success);"></span></span>
                        </div>`;
             }
             return html;
           })()}
           <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.85rem; font-weight:900; margin-top:12px; padding-top:8px; border-top:1px solid rgba(0,0,0,0.1); color:var(--primary)">
-            <span>รวมขายสุทธิ</span>
-            <span>${b._totalUnits} ชิ้น</span>
+            <span>รวมที่คิดรอบนี้</span>
+            <span id="pk-units"></span>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.85rem; margin-top:8px; color:var(--text-secondary)">
+            <span>เหลืออยู่กับพนักงาน ไว้คิดรอบหน้า</span>
+            <span id="pk-left"></span>
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.85rem; font-weight:900; margin-top:8px; color:#BE185D">
             <span>คอมมิชชั่นเซลล์ (หักออกไปแล้ว)</span>
-            <span>฿${UI.currency(itemsToBill.reduce((sum, it) => sum + (it.product?.sellCommission || 0) * it.sold, 0))}</span>
+            <span id="pk-comm"></span>
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; font-size:1.1rem; font-weight:900; margin-top:12px; padding-top:12px; border-top:2px solid rgba(0,0,0,0.05); color:var(--success)">
-            <span>ยอดเงินคงค้าง</span>
-            <span>฿${UI.currency(b._totalAmt)}</span>
+            <span>ยอดเงินรอบนี้</span>
+            <span id="pk-total"></span>
           </div>
         </div>
 
-        ${b.billed ? `
-          <div style="display:flex; gap:10px; margin-top:10px;">
-            <button class="btn btn-success btn-lg" disabled style="opacity:0.8; flex:1;">
-              <span class="material-icons">check_circle</span> คิดเงินเรียบร้อยแล้ว
-            </button>
-            <button class="btn btn-primary btn-lg" style="flex:1;" onclick="PAGES.billing.openFinanceSettlement(${i})">
-              <span class="material-icons">add_circle</span> คิดเงินเพิ่ม
-            </button>
-          </div>
-        ` : `
-          <button class="btn btn-primary btn-block btn-lg" onclick="PAGES.billing.openFinanceSettlement(${i})">
-            <span class="material-icons">receipt</span> คิดเงินพนักงาน
-          </button>
-        `}
+        <button class="btn btn-primary btn-block btn-lg" onclick="PAGES.billing.openFinanceSettlement(${i})">
+          <span class="material-icons">receipt</span> ${itemsToBill.length ? `คิดเงินรอบที่ ${rounds.length + 1}` : 'รับชำระหนี้ / เงินประกัน'}
+        </button>
       </div>
     `;
+    this.updatePick(i);
   },
   openFinanceSettlement(idx) {
     const b = this._billings[idx];
@@ -376,6 +433,9 @@ PAGES['billing'] = {
   },
 
   async confirmBilling(idx) {
+    if (!(parseFloat(document.getElementById('fin-grand-val')?.value) > 0) && !this._billings[idx]._stock.some(s => Number(s.consigned) > 0)) {
+      return UI.toast('รอบนี้ไม่มีสินค้าหรือยอดเงินให้คิด', 'warning');
+    }
     const isConfirmed = await new Promise(resolve => {
       const overlay = document.createElement('div');
       overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:99999;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(3px);opacity:0;transition:opacity 0.2s;';
@@ -447,7 +507,16 @@ PAGES['billing'] = {
 
     try {
       UI.loading(true);
-      const items = b._stock.map(s => {
+      // กระจายจำนวนที่เลือกลงแต่ละล็อต ล็อตที่หมดอายุก่อนถูกคิดก่อน
+      const left = {};
+      b._pick.forEach(it => { left[it.productId] = it.pick; });
+      const exp = s => String(s.expiryDate || '9999-12-31');
+      const lots = [...b._stock].sort((x, y) => exp(x).localeCompare(exp(y))).map(s => {
+        const sold = Math.min(Math.max((Number(s.qty) || 0) - (Number(s.consigned) || 0), 0), left[s.productId] || 0);
+        left[s.productId] = (left[s.productId] || 0) - sold;
+        return { ...s, _sold: sold };
+      }).filter(s => s._sold > 0 || Number(s.consigned) > 0);
+      const items = lots.map(s => {
         let enhancedSetItems = s.product?.setItems;
         if (s.product?.isSet && enhancedSetItems) {
           enhancedSetItems = enhancedSetItems.map(si => {
@@ -464,14 +533,14 @@ PAGES['billing'] = {
         }
         return {
           productId: s.productId, productName: s.product?.name, productCode: s.product?.code, productCategory: s.product?.category, unit: s.product?.unit,
-          qty: s.qty, consigned: s.consigned || 0, sold: s.qty - (s.consigned || 0),
+          qty: s.qty, consigned: s.consigned || 0, sold: s._sold,
           pricePerUnit: s.product?.sellWholesale || 0, imageUrl: s.product?.imageUrl,
           expiryDate: s.expiryDate, isSet: s.product?.isSet, setItems: enhancedSetItems
         };
       });
       const res = await API.doBilling({ 
         warehouseId: b.warehouseId, employeeId: b.employee?.id, date: this._date, 
-        totalAmt: b._totalAmt, totalUnits: b._calcTotalUnits, note, items,
+        totalAmt: b._totalAmt, totalUnits: b._totalUnits, note, items,
         cashPaid, transferPaid, financeItems
       });
       closeModal();
@@ -485,7 +554,10 @@ PAGES['billing'] = {
       
       await this.showReceipt({ billId: res.billId || 'B-' + Date.now(), date: this._date, employeeName: b.employee?.displayName, whName: b.warehouseName, totalAmt: b._totalAmt, items: finalReceiptItems, note });
       await this.load();
-    } catch (e) { UI.toast(e.message, 'error'); } finally { UI.loading(false); }
+    } catch (e) {
+      UI.toast(e.message, 'error');
+      if (e.message.includes('รีเฟรช')) { closeModal(); await this.load(); } // สต็อกเปลี่ยน → โหลดยอดล่าสุดให้
+    } finally { UI.loading(false); }
   },
 
 

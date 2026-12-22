@@ -97,6 +97,8 @@ PAGES['company-info'] = {
       taxId: document.getElementById('ci-taxid').value,
       address: document.getElementById('ci-address').value,
     };
+    data.taxId = data.taxId.replace(/[\s-]/g, '');
+    if (data.taxId && !/^\d{13}$/.test(data.taxId)) return UI.toast(`เลขประจำตัวผู้เสียภาษีต้องมี 13 หลัก (ตอนนี้ ${data.taxId.length})`, 'warning');
     try {
       UI.loading(true);
       await API.saveCompanyInfo(data);

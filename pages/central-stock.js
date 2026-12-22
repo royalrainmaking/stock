@@ -3,6 +3,7 @@
 // ============================================================
 // ── Edit Batch Modal (global helper) ────────────────────────
 function csOpenEditBatch(warehouseId, productId, expiryDate, currentQty, unit) {
+  expiryDate = UI.isoDate(expiryDate); // ช่องวันที่รับเฉพาะ YYYY-MM-DD
   const canEdit = AUTH.hasRole('admin', 'stock');
   if (!canEdit) return;
 
@@ -51,7 +52,7 @@ function csOpenEditBatch(warehouseId, productId, expiryDate, currentQty, unit) {
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
           <button class="btn btn-secondary" onclick="csCloseEditBatch()">ยกเลิก</button>
           <button class="btn btn-primary" id="cs-edit-save-btn"
-            onclick="csSaveEditBatch('${warehouseId}','${productId}','${expiryDate}','${unit}')">
+            onclick="csSaveEditBatch('${warehouseId}','${productId}','${expiryDate}','${unit}',${currentQty})">
             <span class="material-icons" style="font-size:16px">save</span> บันทึก
           </button>
         </div>
@@ -72,7 +73,7 @@ function csCloseEditBatch() {
   if (el) el.remove();
 }
 
-async function csSaveEditBatch(warehouseId, productId, originalExpiry, unit) {
+async function csSaveEditBatch(warehouseId, productId, originalExpiry, unit, originalQty) {
   const errEl = document.getElementById('cs-edit-error');
   const btn   = document.getElementById('cs-edit-save-btn');
   const newQty    = parseInt(document.getElementById('cs-edit-qty')?.value, 10);
@@ -94,6 +95,7 @@ async function csSaveEditBatch(warehouseId, productId, originalExpiry, unit) {
       productId,
       originalExpiry: originalExpiry || '9999-12-31',
       newExpiry,
+      originalQty,
       newQty,
       unit,
     });
@@ -299,7 +301,10 @@ PAGES['central-stock'] = {
   renderSummary() {
     const total = this._stock.reduce((a, s) => a + s.qty, 0);
     const skus = new Set(this._stock.map(s => s.productId)).size;
-    const low = this._stock.filter(s => s.qty <= 10).length;
+    // นับรายสินค้าต่อคลัง (รวมทุกล็อต) ไม่ใช่รายล็อต
+    const totals = {};
+    this._stock.forEach(s => { const k = s.warehouseId + '|' + s.productId; totals[k] = (totals[k] || 0) + s.qty; });
+    const low = Object.values(totals).filter(q => q <= 10).length;
     const val = this._stock.reduce((a, s) => a + (Number(s.product?.costVat) || 0) * s.qty, 0);
     document.getElementById('cs-summary').innerHTML = `
       <div class="stat-card purple"><div class="stat-bg-icon"><span class="material-icons">inventory_2</span></div>

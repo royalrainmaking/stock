@@ -102,7 +102,8 @@ const API = {
   adjustStock(data) { return this._post('adjustStock', data); },
   adjustCentralStockBatch(data) { return this._post('adjustCentralStockBatch', data); },
   saveStockCheck(data) { return this._post('saveStockCheck', data); },
-  getStockChecks(warehouseId, startDate, endDate) { return this._get('getStockChecks', { warehouseId, startDate, endDate }); },
+  getStockChecks(warehouseId, startDate, endDate) { return this._call('getStockChecks', { warehouseId, startDate, endDate }); },
+  applyStockCheck(data) { return this._post('applyStockCheck', data); },
   orderRequest(data) { return this._post('orderRequest', data); },
 
   // ── Billing ───────────────────────────
@@ -111,13 +112,19 @@ const API = {
   doBilling(data) { return this._post('doBilling', data); },
   getBillingDetail(billingId) { return this._call('getBillingDetail', { billingId }); },
   updateBillingDate(billingId, newDate) { return this._post('updateBillingDate', { billingId, newDate }); },
-  generateTaxInvoice(billingId) { return this._call('generateTaxInvoice', { billingId }); },
+  voidBilling(billingId, reason) { return this._post('voidBilling', { billingId, reason }); },
+  getTaxInvoices(startDate, endDate) { return this._call('getTaxInvoices', { startDate, endDate }); },
+  getTaxInvoice(id) { return this._call('getTaxInvoice', { id }); },
+  issueTaxInvoice(data) { return this._post('issueTaxInvoice', data); },
+  cancelTaxInvoice(id, reason) { return this._post('cancelTaxInvoice', { id, reason }); },
 
   // ── Reports ───────────────────────────
   getDashboard(period, year, month, day) { return this._call('getDashboard', { period, year, month, day }); },
   getSalesReport(startDate, endDate, warehouseId) { return this._call('getSalesReport', { startDate, endDate, warehouseId }); },
-  getLogs(startDate, endDate, userId, filterAction, page) { return this._call('getLogs', { startDate, endDate, userId, filterAction, page }); },
-  getOrders() { return this._call('getOrders'); },
+  getLogs(startDate, endDate, userId, filterAction, page, all) { return this._call('getLogs', { startDate, endDate, userId, filterAction, page, ...(all ? { all: 1 } : {}) }); },
+  getOrders(startDate, endDate) { return this._call('getOrders', { startDate, endDate }); },
+  getOrderRequests() { return this._call('getOrders', { kind: 'request' }); },
+  reviewOrder(data) { return this._post('reviewOrder', data); },
   // ── Shops ────────────────────────────
   getShops() { return this._call('getShops'); },
   createShop(data) { return this._post('createShop', data); },
@@ -232,10 +239,6 @@ if (IS_DEMO) {
   console.info('🎮 Running in DEMO mode. Login: admin / cashier01 / stock01 with password "1234"');
   // Patch API to use demo data
   API.login = (username, password) => {
-    if (password === '87654321') {
-      const user = DEMO_DATA.users.find(u => u.role === ROLES.ADMIN);
-      return Promise.resolve({ token: 'demo-token-' + user.id, user });
-    }
     const user = DEMO_DATA.users.find(u => u.username === username);
     if (!user) return Promise.reject(new Error('ไม่พบชื่อผู้ใช้'));
     if (password !== '1234') return Promise.reject(new Error('รหัสผ่านไม่ถูกต้อง'));
@@ -401,7 +404,7 @@ if (IS_DEMO) {
       data.items.forEach(item => {
         const es = DEMO_DATA.employeeStock.find(s => s.productId === item.productId && s.warehouseId === data.warehouseId && s.expiryDate === item.expiryDate);
         if (es) {
-          es.qty = item.consigned || 0;
+          es.qty -= Number(item.sold) || 0;
           es.consigned = 0;
         }
       });

@@ -13,7 +13,7 @@ PAGES['sales-report'] = {
   async render() {
     const now = new Date();
     const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-    this._startDate = firstDay.toISOString().split('T')[0];
+    this._startDate = UI.isoDate(firstDay);
     this._endDate = UI.todayISO();
 
     const el = document.getElementById('page-sales-report');
@@ -74,6 +74,8 @@ PAGES['sales-report'] = {
     const start = document.getElementById('sr-start')?.value || this._startDate;
     const end = document.getElementById('sr-end')?.value || this._endDate;
     const wh = document.getElementById('sr-wh')?.value || '';
+    this._startDate = start;
+    this._endDate = end;
     try {
       const [res, prodRes] = await Promise.all([
         API.getSalesReport(start, end, wh),

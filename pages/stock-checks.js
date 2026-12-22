@@ -58,7 +58,7 @@ PAGES['stock-checks'] = {
     `;
 
     // Set default dates (Today)
-    const today = new Date().toISOString().split('T')[0];
+    const today = UI.todayISO();
     document.getElementById('sc-start').value = today;
     document.getElementById('sc-end').value = today;
     this._filters.startDate = today;
@@ -109,8 +109,9 @@ PAGES['stock-checks'] = {
     try {
       UI.loading(true);
       const { startDate, endDate, warehouseId } = this._filters;
-      const res = await API.getStockChecks(warehouseId, startDate, endDate);
+      const [res, cs] = await Promise.all([API.getStockChecks(warehouseId, startDate, endDate), API.getCentralStock()]);
       this._checks = res.checks || [];
+      this._central = (cs.stock || []).filter(x => x.warehouse?.type === 'central');
       this.renderList();
     } catch (e) {
       document.getElementById('sc-content').innerHTML = `<div class="alert alert-danger">${e.message}</div>`;
@@ -185,6 +186,7 @@ PAGES['stock-checks'] = {
               </div>
             </div>
             <div style="text-align: right;">
+              ${this.adjustState(check, items)}
               <span class="badge" style="background: #E3F2FD; color: #1976D2;">${check.id}</span><br>
               <small class="text-muted">โดย: ${check.username}</small>
             </div>
@@ -196,5 +198,87 @@ PAGES['stock-checks'] = {
     });
 
     container.innerHTML = html;
+  },
+
+  _central: [],
+  REASONS: ['แตก / เสียหาย', 'สูญหาย', 'หมดอายุ', 'รับเข้าไม่ครบหรือคีย์ผิด', 'เบิกแล้วไม่ได้บันทึก', 'อื่นๆ'],
+
+  _left(check, items) {
+    let done = [];
+    try { done = JSON.parse(check.adjusted || '[]'); } catch (e) {}
+    const diffs = items.filter(it => Number(it.diff));
+    return { diffs, done, left: diffs.filter(it => !done.some(d => d.productId === it.productId)) };
+  },
+
+  adjustState(check, items) {
+    const { diffs, done, left } = this._left(check, items);
+    if (!diffs.length) return '<div style="margin-bottom:8px"><span class="badge badge-green">ยอดตรง</span></div>';
+    if (!left.length) return '<div style="margin-bottom:8px"><span class="badge badge-green">ปรับยอดแล้ว</span></div>';
+    return `<div style="margin-bottom:8px"><span class="badge badge-yellow">${done.length ? `เหลือ ${left.length} รายการยังไม่ปรับ` : `มีผลต่าง ${left.length} รายการ`}</span></div>
+      ${AUTH.hasRole('admin', 'stock') ? `<button class="btn btn-primary btn-sm" style="margin-bottom:8px" onclick="PAGES['stock-checks'].openAdjust('${check.id}')">ปรับยอดตามที่นับ</button><br>` : ''}`;
+  },
+
+  openAdjust(id) {
+    const check = this._checks.find(c => c.id === id);
+    if (!check) return;
+    const { left } = this._left(check, JSON.parse(check.items || '[]'));
+    const rows = left.map(it => {
+      const p = this._products.find(x => String(x.id) === String(it.productId)) || {};
+      const lots = {};
+      this._central.filter(x => String(x.productId) === String(it.productId)).forEach(x => {
+        const exp = UI.isoDate(x.expiryDate) || '9999-12-31';
+        const k = String(x.warehouseId).trim() + '|' + exp;
+        if (!lots[k]) lots[k] = { k, exp, wh: x.warehouse?.name || x.warehouseId, qty: 0 };
+        lots[k].qty += Number(x.qty) || 0;
+      });
+      const list = Object.values(lots).sort((a, b) => a.exp.localeCompare(b.exp));
+      const now = list.reduce((a, l) => a + l.qty, 0);
+      const moved = now !== Number(it.expected);
+      const diff = Number(it.diff);
+      const usable = list.filter(l => diff > 0 || l.qty >= -diff);
+      return `
+        <div class="sc-row" data-pid="${it.productId}" data-diff="${diff}" style="padding:14px 0;border-bottom:1px solid var(--border-light)">
+          <label style="display:flex;gap:12px;align-items:flex-start;cursor:pointer">
+            <input type="checkbox" class="sc-pick" ${moved ? '' : 'checked'} onchange="PAGES['stock-checks'].sumAdjust()" style="width:22px;height:22px;margin-top:2px;flex-shrink:0" />
+            <span style="flex:1"><b>${UI.esc(p.name || it.productId)}</b><br>
+              <span style="font-size:0.92rem;color:var(--text-secondary)">ระบบ ${UI.currency(it.expected, 0)} นับได้ ${UI.currency(it.actual, 0)}</span>
+              ${moved ? `<br><span style="font-size:0.92rem;color:#92400E">มีของเข้าออกหลังนับ ตอนนี้ระบบมี ${UI.currency(now, 0)} ควรนับใหม่ก่อนปรับ</span>` : ''}</span>
+            <span style="text-align:right;white-space:nowrap"><b style="font-size:1.15rem;color:${diff < 0 ? '#B3261E' : '#1B6E33'}">${diff > 0 ? '+' : ''}${UI.currency(diff, 0)}</b><br><span style="font-size:0.88rem;color:var(--text-muted)">จะเป็น ${UI.currency(now + diff, 0)}</span></span>
+          </label>
+          <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 0 34px">
+            <div class="form-group"><label>สาเหตุ</label><select class="sc-reason"><option value="">เลือกสาเหตุ</option>${this.REASONS.map(r => `<option>${r}</option>`).join('')}</select></div>
+            <div class="form-group"><label>ล็อตที่จะปรับ</label><select class="sc-lot"><option value="">${diff < 0 ? 'อัตโนมัติ (ใกล้หมดอายุก่อน)' : 'อัตโนมัติ (ล็อตใหม่สุด)'}</option>${usable.map(l => `<option value="${UI.esc(l.k)}">${l.exp.startsWith('9999') ? 'ไม่ระบุวันหมดอายุ' : 'หมดอายุ ' + UI.dateStr(l.exp)} เหลือ ${l.qty} (${UI.esc(l.wh)})</option>`).join('')}</select></div>
+          </div>
+        </div>`;
+    }).join('');
+    openModal('ปรับยอดตามที่นับ', `
+      <p style="color:var(--text-secondary)">นับเมื่อ ${UI.dateTimeStr(check.date)} โดย ${UI.esc(check.username)}</p>
+      ${rows}
+      <p id="sc-sum" style="margin-top:14px;font-weight:600"></p>
+      <p style="font-size:0.92rem;color:var(--text-muted)">ยอดคลังกลางเปลี่ยนทันที และเก็บประวัติว่าใครปรับ เมื่อไร เพราะอะไร</p>`, `
+      <button class="btn btn-secondary" onclick="closeModal()">ยังไม่ปรับ</button>
+      <button class="btn btn-primary" id="sc-apply" onclick="PAGES['stock-checks'].applyAdjust('${id}')">ปรับยอด</button>`, '680px');
+    this.sumAdjust();
+  },
+
+  _picked() { return [...document.querySelectorAll('.sc-row')].filter(r => r.querySelector('.sc-pick').checked); },
+
+  sumAdjust() {
+    const rows = this._picked();
+    const net = rows.reduce((a, r) => a + Number(r.dataset.diff), 0);
+    document.getElementById('sc-sum').textContent = rows.length ? `จะปรับ ${rows.length} รายการ รวม ${net > 0 ? '+' : ''}${net}` : 'ยังไม่ได้เลือกรายการ';
+    document.getElementById('sc-apply').disabled = !rows.length;
+  },
+
+  async applyAdjust(id) {
+    const items = this._picked().map(r => ({ productId: r.dataset.pid, reason: r.querySelector('.sc-reason').value, lot: r.querySelector('.sc-lot').value }));
+    if (items.some(i => !i.reason)) return UI.toast('กรุณาเลือกสาเหตุให้ครบทุกรายการที่ติ๊กไว้', 'warning');
+    try {
+      UI.loading(true);
+      await API.applyStockCheck({ checkId: id, items });
+      closeModal();
+      UI.toast(`ปรับยอด ${items.length} รายการแล้ว`, 'success');
+      await this.loadData();
+    } catch (e) { UI.toast(e.message, 'error', 6000); } finally { UI.loading(false); }
   }
 };

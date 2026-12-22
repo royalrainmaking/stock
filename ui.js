@@ -64,7 +64,15 @@ const UI = {
     };
   },
 
-  todayISO() { return new Date().toISOString().split('T')[0]; },
+  // แปลงเป็น YYYY-MM-DD ตามเวลาไทย (toISOString ให้วันตาม UTC ซึ่งช้ากว่า 7 ชม.)
+  isoDate(d) {
+    if (!d) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+    const dt = new Date(d);
+    if (isNaN(dt.getTime())) return '';
+    return new Date(dt.getTime() + 7 * 3600 * 1000).toISOString().split('T')[0];
+  },
+  todayISO() { return this.isoDate(new Date()); },
 
   avatar(url, name, size = 40, type = 'user', className = '') {
     const placeholder = (type === 'warehouse' || type === 'store' || type === 'shop') ? window.DEFAULT_WH_SVG : window.DEFAULT_USER_SVG;
@@ -114,6 +122,26 @@ const UI = {
     }
 
     return `<img src="${finalUrl}" class="${className}" style="${style}" onerror="this.onerror=null; this.src=window.DEFAULT_PRODUCT_SVG" />`;
+  },
+
+  // ── ข้อความจากผู้ใช้ก่อนใส่ลง HTML ──────────────────────
+  esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
+
+  // ── ถามเหตุผลก่อนทำรายการที่ย้อนไม่ได้ (คืนค่า null = ไม่ทำ) ──
+  askReason(title, bodyHTML, okLabel) {
+    return new Promise(resolve => {
+      openModal(title, `${bodyHTML}
+        <div class="form-group" style="margin-top:16px"><label for="ask-reason">เหตุผล (จำเป็น)</label><input type="text" id="ask-reason" maxlength="200" /></div>`,
+        `<button class="btn btn-secondary" id="ask-no">ไม่ทำรายการ</button><button class="btn btn-danger" id="ask-ok">${okLabel}</button>`);
+      const done = v => { closeModal(); resolve(v); };
+      document.getElementById('ask-no').onclick = () => done(null);
+      document.getElementById('ask-ok').onclick = () => {
+        const v = document.getElementById('ask-reason').value.trim();
+        if (!v) { UI.toast('กรุณาระบุเหตุผล', 'warning'); document.getElementById('ask-reason').focus(); return; }
+        done(v);
+      };
+      document.getElementById('ask-reason').focus();
+    });
   },
 
   // ── Debounce ─────────────────────────────────────────────
@@ -188,7 +216,7 @@ const UI = {
   },
 
   // ── Empty state ──────────────────────────────────────────
-  emptyState(icon, title, detail) {
+  emptyState(icon, title, detail = '') {
     // icon can be a Material Icons name (string without emoji) or a full HTML span
     const iconHtml = icon.startsWith('<') ? icon : `<span class="material-icons">${icon}</span>`;
     return `<div class="empty-state"><div class="empty-icon">${iconHtml}</div><h4>${title}</h4><p>${detail}</p></div>`;
@@ -249,6 +277,7 @@ const UI = {
       const newTasks = res.tasks || [];
       const count = newTasks.length;
       this.setBadge('picking', count);
+      this.setBadge('orders', res.pendingOrders || 0);
 
       // If currently on the picking queue page, update it instantly if there's any task list change
       if (currentPage === 'picking') {
@@ -408,7 +437,7 @@ function getSidebarMenu(role) {
       items: [
         { page: 'central-stock', icon: 'warehouse', label: 'คลังสินค้ากลาง', roles: ['admin', 'stock', 'cashier'] },
         { page: 'employee-stock', icon: 'person_pin', label: 'คลังพนักงาน', roles: ['admin', 'stock', 'cashier'] },
-        { page: 'order-request', icon: 'playlist_add_check', label: 'แจ้งสั่งสินค้า', roles: ['admin', 'stock', 'cashier'] },
+        { page: 'order-request', icon: 'playlist_add_check', label: 'แจ้งสั่งสินค้า', roles: ['admin', 'stock', 'cashier'], badgeId: 'orders' },
       ]
     },
     {

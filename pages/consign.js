@@ -52,7 +52,7 @@ PAGES['consign'] = {
           <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
             <div class="form-group"><label>วันที่ทำรายการ</label>
               ${AUTH.isAdmin() 
-                ? `<input type="date" id="co-date" value="${new Date().toISOString().split('T')[0]}" style="height:45px; width:100%; border-radius:12px; padding:0 16px; border:1px solid var(--border)" />`
+                ? `<input type="date" id="co-date" value="${UI.todayISO()}" style="height:45px; width:100%; border-radius:12px; padding:0 16px; border:1px solid var(--border)" />`
                 : `<div id="co-date-display" style="padding:10px 14px; background:var(--bg-card2); border:1px solid var(--border); border-radius:var(--radius-sm); font-size:0.95rem; font-weight:700; color:var(--text-secondary)"><span class="material-icons" style="font-size:16px;vertical-align:middle;margin-right:4px">lock_clock</span> <span id="co-date-text"></span></div>`
               }
             </div>
@@ -298,27 +298,33 @@ PAGES['consign'] = {
       return orderA - orderB;
     });
 
-    return sortedGroups.map(g => {
+    // แสดงแยกทีละล็อต เพื่อให้เลือกล็อตถัดไปได้เมื่อล็อตแรกฝากครบแล้ว
+    return sortedGroups.flatMap(g => {
       const p = g.product;
-      const firstBatch = g.batches.filter(s => Number(s.qty) > 0).sort((a,b) => (a.expiryDate||'9999').localeCompare(b.expiryDate||'9999'))[0];
-      if (!firstBatch) return '';
-      
-      const available = Math.max(0, firstBatch.qty - (firstBatch.consigned || 0));
-      return `
-        <div class="picker-item" style="cursor:pointer; transition:transform 0.2s;" onclick="PAGES.consign.showQtyInput('${firstBatch.productId}', '${firstBatch.expiryDate || ''}')" onpointerenter="this.style.transform='scale(1.02)'" onpointerleave="this.style.transform='scale(1)'">
+      const unit = p?.category === 'Set' || p?.isSet ? 'ชุด' : (p?.unit || '');
+      return g.batches
+        .filter(s => Number(s.qty) > 0)
+        .sort((a, b) => (a.expiryDate || '9999').localeCompare(b.expiryDate || '9999'))
+        .map(s => {
+          const available = Math.max(0, s.qty - (s.consigned || 0));
+          const noExp = !s.expiryDate || String(s.expiryDate).startsWith('9999');
+          return `
+        <div class="picker-item" style="cursor:pointer; transition:transform 0.2s; ${available === 0 ? 'opacity:0.5' : ''}" onclick="PAGES.consign.showQtyInput('${s.productId}', '${s.expiryDate || ''}')" onpointerenter="this.style.transform='scale(1.02)'" onpointerleave="this.style.transform='scale(1)'">
           ${UI.image(p?.imageUrl, 'p-img', 'object-fit:contain; background:#f9f9f9;')}
           <div class="p-info" style="width:100%;">
             <div class="p-code" style="font-family:monospace">[${p?.code || '-'}] ${p?.category || ''}</div>
-            <div class="p-name" style="margin-bottom:8px;">${p?.name || g.product.id}</div>
+            <div class="p-name" style="margin-bottom:4px;">${p?.name || g.product.id}</div>
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:8px">EXP: ${noExp ? 'ไม่ระบุ' : UI.dateStr(s.expiryDate)}</div>
             
             <div style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-card2); padding:8px; border-radius:8px; border:1px solid var(--border-light)">
                <div style="font-size:0.75rem; color:var(--text-muted)">คงเหลือฝากได้:</div>
-               <div style="font-size:0.9rem; font-weight:700; color:var(--primary)">${UI.currency(available, 0)} ${p?.category === 'Set' || p?.isSet ? 'ชุด' : (p?.unit || '')}</div>
+               <div style="font-size:0.9rem; font-weight:700; color:var(--primary)">${UI.currency(available, 0)} ${unit}</div>
             </div>
-            ${firstBatch.consigned > 0 ? `<div style="font-size:0.7rem; color:var(--warning); text-align:right; margin-top:4px;">(ฝากอยู่ ${UI.currency(firstBatch.consigned,0)})</div>` : ''}
+            ${s.consigned > 0 ? `<div style="font-size:0.7rem; color:var(--warning); text-align:right; margin-top:4px;">(ฝากอยู่ ${UI.currency(s.consigned,0)})</div>` : ''}
           </div>
         </div>
       `;
+        });
     }).join('');
   },
 

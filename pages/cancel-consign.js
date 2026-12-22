@@ -54,7 +54,7 @@ PAGES['cancel-consign'] = {
           <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
             <div class="form-group"><label>วันที่ทำรายการ</label>
               ${AUTH.isAdmin() 
-                ? `<input type="date" id="re-date" value="${new Date().toISOString().split('T')[0]}" style="height:45px; width:100%; border-radius:12px; padding:0 16px; border:1px solid var(--border)" />`
+                ? `<input type="date" id="re-date" value="${UI.todayISO()}" style="height:45px; width:100%; border-radius:12px; padding:0 16px; border:1px solid var(--border)" />`
                 : `<div id="re-date-display" style="padding:10px 14px; background:var(--bg-card2); border:1px solid var(--border); border-radius:var(--radius-sm); font-size:0.95rem; font-weight:700; color:var(--text-secondary)"><span class="material-icons" style="font-size:16px;vertical-align:middle;margin-right:4px">lock_clock</span> <span id="re-date-text"></span></div>`
               }
             </div>

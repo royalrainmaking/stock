@@ -182,6 +182,12 @@ PAGES['shop-stock'] = {
     await this.refreshAll();
   },
 
+  // เรียกจากหน้าแผนที่/ร้านค้าทันทีหลัง showPage ซึ่งกำลังโหลดหน้าอยู่ จึงแค่จำร้านไว้ให้ render ใช้
+  setShop(id) {
+    this._selectedShopId = id;
+    this._cart = [];
+  },
+
   async selectShop(id) {
     this._selectedShopId = id;
     this._cart = [];
@@ -372,6 +378,12 @@ PAGES['shop-stock'] = {
     const p = this._products.find(px => px.id === pid);
     const qtyInput = document.getElementById(type === 'move' ? 'mv-qty' : (type === 'return' ? 'rt-qty' : 'sw-qty'));
     const qty = Number(qtyInput.value);
+    if (!Number.isInteger(qty) || qty <= 0) return UI.toast('กรุณาระบุจำนวนให้ถูกต้อง', 'warning');
+    if (type !== 'move') {
+      const inShop = Number(this._shopStock.find(s => s.productId === pid && s.expiryDate === exp)?.qty) || 0;
+      const inCart = this._cart.filter(it => it.productId === pid && (it.type === 'return' ? it.expiryDate : it.oldExpiry) === exp && it.type !== 'move').reduce((a, it) => a + it.qty, 0);
+      if (qty + inCart > inShop) return UI.toast(`ร้านมีล็อตนี้ ${inShop} ชิ้น${inCart ? ` (อยู่ในบิลแล้ว ${inCart})` : ''}`, 'warning');
+    }
     
     const item = { type, productId: pid, productName: p.name, productCode: p.code, productCategory: p.category, qty, price: p.shopWholesale || 0, unit: p.unit };
     
@@ -444,6 +456,7 @@ PAGES['shop-stock'] = {
   },
 
   async confirmAll() {
+    const done = [...this._cart];
     try {
       UI.loading(true);
       const docNo = 'SS-' + Date.now().toString().slice(-6); // Generate short unique docNo
@@ -452,6 +465,7 @@ PAGES['shop-stock'] = {
       const swaps = this._cart.filter(it => it.type === 'swap');
 
       if (moves.length) await API.moveToShop({ shopId: this._selectedShopId, employeeId: this._selectedEmployeeId, items: moves, docNo });
+      this._cart = this._cart.filter(it => it.type !== 'move'); // บันทึกแล้วเอาออก กันส่งซ้ำถ้ารายการถัดไปผิดพลาด
       
       for (const r of returns) {
         await API.returnFromShop({ 
@@ -459,6 +473,7 @@ PAGES['shop-stock'] = {
           productId: r.productId, expiryDate: r.expiryDate, qty: r.qty, 
           refundAmount: r.qty * r.price, docNo 
         });
+        this._cart = this._cart.filter(it => it !== r);
       }
       
       for (const s of swaps) {
@@ -466,6 +481,7 @@ PAGES['shop-stock'] = {
           shopId: this._selectedShopId, employeeId: this._selectedEmployeeId, 
           productId: s.productId, oldExpiry: s.oldExpiry, newExpiry: s.newExpiry, qty: s.qty, docNo 
         });
+        this._cart = this._cart.filter(it => it !== s);
       }
 
       UI.toast('บันทึกสำเร็จ', 'success');
@@ -475,13 +491,16 @@ PAGES['shop-stock'] = {
         docNo,
         shopName: this._shops.find(s => s.id === this._selectedShopId)?.name || '-',
         employeeName: this._users.find(u => u.id === this._selectedEmployeeId)?.displayName || '-',
-        items: [...this._cart],
+        items: done,
         netTotal: moves.reduce((sum, it) => sum + (it.qty * it.price), 0) - returns.reduce((sum, it) => sum + (it.qty * it.price), 0)
       });
 
       this._cart = [];
       await this.refreshAll();
-    } catch (e) { UI.toast(e.message, 'error'); } finally { UI.loading(false); }
+    } catch (e) {
+      UI.toast(e.message, 'error');
+      if (this._cart.length < done.length) await this.refreshAll(); // บางรายการบันทึกแล้ว แสดงยอดล่าสุด
+    } finally { UI.loading(false); }
   },
 
   showShopReceipt(data) {
@@ -629,12 +648,15 @@ PAGES['shop-stock'] = {
       const res = await API.getShopHistory(this._selectedShopId);
       const rawHistory = res.history || [];
 
+      // ส่งเข้าร้านบันทึกเป็นราคาต่อชิ้น ส่วนรับคืนบันทึกเป็นยอดรวมติดลบ
+      rawHistory.forEach(h => { h._amt = (Number(h.costVat) || 0) * (h.type === 'MOVE_TO_SHOP' ? Number(h.qty) || 0 : 1); });
+
       const groups = {};
       rawHistory.forEach(h => {
         const key = h.docNo || h.createdAt.slice(0, 16);
         if (!groups[key]) groups[key] = { id: key, ts: h.createdAt, items: [], netTotal: 0 };
         groups[key].items.push(h);
-        groups[key].netTotal += (Number(h.costVat) || 0);
+        groups[key].netTotal += h._amt;
       });
 
       openModal(`ประวัติรายการ: ${shop.name}`, `
@@ -689,8 +711,8 @@ PAGES['shop-stock'] = {
                             <div class="text-muted" style="font-size:0.6rem">${it.note || ''}</div>
                           </td>
                           <td style="text-align:right; padding:6px 0">${it.qty} ${it.unit}</td>
-                          <td style="text-align:right; padding:6px 0; font-weight:700; color:${Number(it.costVat) < 0 ? 'var(--danger)' : 'var(--text-primary)'}">
-                            ${it.costVat && Number(it.costVat) !== 0 ? UI.currency(it.costVat) : '-'}
+                          <td style="text-align:right; padding:6px 0; font-weight:700; color:${it._amt < 0 ? 'var(--danger)' : 'var(--text-primary)'}">
+                            ${it._amt ? UI.currency(it._amt) : '-'}
                           </td>
                         </tr>
                       `).join('')}

@@ -37,15 +37,17 @@ PAGES['transfer-history'] = {
         <div class="stat-card dark" style="padding:12px 16px;"><div class="stat-bg-icon"><span class="material-icons">payments</span></div><div class="stat-label" style="font-size:0.75rem">มูลค่ารวม (เบิกออก)</div><div id="th-sum-value" class="stat-value" style="font-size:1.1rem">฿0</div></div>
       </div>
 
+      <div id="th-sum-scope" class="text-muted" style="font-size:0.8rem;margin:-6px 0 14px"></div>
+
       <div class="filter-card">
         <form id="th-filter-form" onsubmit="PAGES['transfer-history'].applyFilter(event)">
           <div class="form-group" style="width:150px">
             <label>วันที่เริ่มต้น</label>
-            <input type="date" id="th-start-date" onchange="PAGES['transfer-history'].applyFilter()" />
+            <input type="date" id="th-start-date" onchange="PAGES['transfer-history'].load()" />
           </div>
           <div class="form-group" style="width:150px">
             <label>วันที่สิ้นสุด</label>
-            <input type="date" id="th-end-date" onchange="PAGES['transfer-history'].applyFilter()" />
+            <input type="date" id="th-end-date" onchange="PAGES['transfer-history'].load()" />
           </div>
           <div class="form-group" style="width:160px">
             <label>สถานะ</label>
@@ -86,8 +88,8 @@ PAGES['transfer-history'] = {
     // Default dates (last 30 days)
     const end = new Date();
     const start = new Date(); start.setDate(start.getDate() - 30);
-    document.getElementById('th-start-date').value = start.toISOString().split('T')[0];
-    document.getElementById('th-end-date').value = end.toISOString().split('T')[0];
+    document.getElementById('th-start-date').value = UI.isoDate(start);
+    document.getElementById('th-end-date').value = UI.isoDate(end);
 
     await this.load();
   },
@@ -95,7 +97,7 @@ PAGES['transfer-history'] = {
   async load() {
     try {
       const [oRes, pRes, wRes, sRes] = await Promise.all([
-        API.getOrders(),
+        API.getOrders(document.getElementById('th-start-date').value, document.getElementById('th-end-date').value),
         API.getProducts(),
         API.getWarehouses(),
         API.getSets()
@@ -109,6 +111,7 @@ PAGES['transfer-history'] = {
       // Populate employee dropdown
       const emps = Array.from(new Set(this._orders.map(o => o.requestedBy))).filter(Boolean).sort();
       const empSelect = document.getElementById('th-employee');
+      const keepEmp = empSelect?.value, keepWh = document.getElementById('th-warehouse')?.value;
       if (empSelect) {
         empSelect.innerHTML = '<option value="">-- ทั้งหมด --</option>' + 
           emps.map(e => `<option value="${e}">${e}</option>`).join('');
@@ -123,12 +126,46 @@ PAGES['transfer-history'] = {
           return `<option value="${id}">${w ? (w.employeeName || w.name) : id}</option>`;
         });
         destWhSelect.innerHTML = '<option value="">-- ทั้งหมด --</option>' + whOptions.join('');
+        if (destWhIds.includes(keepWh)) destWhSelect.value = keepWh;
       }
+      if (empSelect && emps.includes(keepEmp)) empSelect.value = keepEmp;
 
       this.applyFilter();
     } catch(e) {
       UI.toast('โหลดข้อมูลไม่สำเร็จ: ' + e.message, 'error');
     }
+  },
+
+  // ยอดของใบเบิก 1 ใบ ใช้ทั้งสรุปด้านบนและในตาราง (คอมเอเจนซี่ = ราคาส่ง - ทุน เหมือนหน้าประวัติคิดเงิน)
+  _calcOrder(o) {
+    const r = { pieces: 0, setQty: 0, cost: 0, wholesale: 0, saleComm: 0, agentComm: 0 };
+    const add = (p, qty) => {
+      const cost = Number(p.costVat) || 0, wholesale = Number(p.sellWholesale) || 0;
+      r.pieces += qty;
+      r.cost += cost * qty;
+      r.wholesale += wholesale * qty;
+      r.saleComm += (Number(p.sellCommission) || 0) * qty;
+      r.agentComm += (wholesale - cost) * qty;
+    };
+    const items = o.items || [];
+    // ตอนจัดของ ส่วนประกอบของทุกเซ็ตในใบถูกเก็บรวมไว้ที่เซ็ตแรก เซ็ตอื่นจึงว่าง ห้ามคิดจากสูตรซ้ำ
+    const picked = items.some(it => it.pickedComponents?.length > 0);
+    items.forEach(it => {
+      const p = this._mergedProducts.find(x => x.id === it.productId) || {};
+      const qty = Number(it.qty) || 0;
+      if (!p.isSet) return add(p, qty);
+      r.setQty += qty;
+      if (picked) {
+        (it.pickedComponents || []).forEach(c => add(this._products.find(x => x.id === c.productId) || {}, Number(c.qty) || 0));
+      } else {
+        (p.items || []).forEach(c => {
+          const cp = (c.allowedProducts?.length && this._products.find(x => c.allowedProducts.includes(x.id))) ||
+            this._products.find(x => c.category && x.category === c.category) || {};
+          add(cp, (Number(c.qty) || 0) * qty);
+        });
+      }
+    });
+    return r;
   },
 
   applyFilter(e) {
@@ -145,7 +182,7 @@ PAGES['transfer-history'] = {
       const matchStatus = !s || o.status === s;
       const matchEmp = !emp || o.requestedBy === emp;
       const matchWh = !wh || o.toWhId === wh;
-      const billDate = o.date || o.createdAt?.split('T')[0] || '';
+      const billDate = UI.isoDate(o.date || o.createdAt);
       const matchDate = (!startDate || billDate >= startDate) && (!endDate || billDate <= endDate);
       
       return matchSearch && matchStatus && matchEmp && matchWh && matchDate;
@@ -153,56 +190,14 @@ PAGES['transfer-history'] = {
 
     // Update summary stats
     const totalCount = filtered.length;
-    let sumPieces = 0;
-    let sumCost = 0;
-    let sumWholesale = 0;
-    let sumAgentComm = 0;
-    let sumSaleComm = 0;
-
-    filtered.forEach(o => {
-      (o.items || []).forEach(it => {
-        const p = this._mergedProducts.find(x => x.id === it.productId) || {};
-        let cost = 0, wholesale = 0, saleComm = 0, pieces = 0;
-        const qty = Number(it.qty) || 0;
-
-        if (p.isSet) {
-          if (it.pickedComponents && it.pickedComponents.length > 0) {
-            it.pickedComponents.forEach(subIt => {
-              const subP = this._products.find(x => x.id === subIt.productId) || {};
-              sumCost += (Number(subP.costVat) || 0) * (Number(subIt.qty) || 0);
-              sumWholesale += (Number(subP.sellWholesale) || 0) * (Number(subIt.qty) || 0);
-              sumSaleComm += (Number(subP.sellCommission) || 0) * (Number(subIt.qty) || 0);
-              sumAgentComm += ((Number(subP.sellWholesale) || 0) - (Number(subP.costVat) || 0)) * (Number(subIt.qty) || 0);
-              sumPieces += (Number(subIt.qty) || 0);
-            });
-          } else if (p.items) {
-            let cost = 0, wholesale = 0, saleComm = 0, pieces = 0;
-            p.items.forEach(subIt => {
-              let subP = null;
-              if (subIt.allowedProducts?.length) subP = this._products.find(x => subIt.allowedProducts.includes(x.id));
-              if (!subP && subIt.category) subP = this._products.find(x => x.category === subIt.category);
-              if (subP) {
-                cost += (Number(subP.costVat) || 0) * (Number(subIt.qty) || 0);
-                wholesale += (Number(subP.sellWholesale) || 0) * (Number(subIt.qty) || 0);
-              }
-              pieces += (Number(subIt.qty) || 0);
-            });
-            sumCost += cost * qty;
-            sumWholesale += wholesale * qty;
-            sumSaleComm += 0 * qty; // Salesperson gets no component commission from sets
-            sumAgentComm += (wholesale - cost) * qty;
-            sumPieces += pieces * qty;
-          }
-        } else {
-          sumCost += (Number(p.costVat) || 0) * qty;
-          sumWholesale += (Number(p.sellWholesale) || 0) * qty;
-          const sComm = (Number(p.sellCommission) || 0) * qty;
-          sumSaleComm += sComm;
-          sumAgentComm += (((Number(p.sellWholesale) || 0) - (Number(p.costVat) || 0)) * qty) - sComm;
-          sumPieces += qty;
-        }
-      });
-    });
+    // ยอดรวมนับเฉพาะใบที่จัดเสร็จ ยกเว้นเลือกดูสถานะอื่นเอง
+    const counted = s ? filtered : filtered.filter(o => o.status === 'completed');
+    const sum = counted.map(o => this._calcOrder(o)).reduce((a, c) => {
+      Object.keys(a).forEach(k => a[k] += c[k]);
+      return a;
+    }, { pieces: 0, setQty: 0, cost: 0, wholesale: 0, saleComm: 0, agentComm: 0 });
+    const scope = document.getElementById('th-sum-scope');
+    if (scope) scope.textContent = s ? 'ยอดรวมด้านบนนับตามสถานะที่เลือก' : `ยอดชิ้นและยอดเงินด้านบนนับเฉพาะใบที่จัดเสร็จแล้ว ${counted.length} จาก ${totalCount} ใบ`;
 
     // Animate summary updates
     const animateStat = (id, val, isCurrency = true) => {
@@ -216,11 +211,11 @@ PAGES['transfer-history'] = {
     };
 
     animateStat('th-sum-count', totalCount, false);
-    animateStat('th-sum-pieces', sumPieces, false);
-    animateStat('th-sum-cost', sumCost);
-    animateStat('th-sum-agent', sumAgentComm);
-    animateStat('th-sum-sale', sumSaleComm);
-    animateStat('th-sum-value', sumWholesale);
+    animateStat('th-sum-pieces', sum.pieces, false);
+    animateStat('th-sum-cost', sum.cost);
+    animateStat('th-sum-agent', sum.agentComm);
+    animateStat('th-sum-sale', sum.saleComm);
+    animateStat('th-sum-value', sum.wholesale);
 
     this.renderList(filtered);
   },
@@ -253,54 +248,7 @@ PAGES['transfer-history'] = {
               const toWh = this._warehouses.find(w => String(w.id).trim() === String(o.toWhId).trim()) || { name: o.toWhId };
               const dt = UI.dateTimeParts(o.createdAt);
               
-              let totalPieces = 0;
-              let setQty = 0;
-              let tCost = 0, tWholesale = 0, tSaleComm = 0, tAgentComm = 0;
-
-              items.forEach(item => {
-                const qty = Number(item.qty) || 0;
-                const p = this._mergedProducts.find(x => x.id === item.productId) || {};
-                
-                if (p.isSet) {
-                  setQty += qty;
-                  if (item.pickedComponents && item.pickedComponents.length > 0) {
-                    item.pickedComponents.forEach(subIt => {
-                      const subP = this._products.find(x => x.id === subIt.productId) || {};
-                      const subQty = Number(subIt.qty) || 0;
-                      totalPieces += subQty;
-                      tCost += (Number(subP.costVat) || 0) * subQty;
-                      tWholesale += (Number(subP.sellWholesale) || 0) * subQty;
-                      tSaleComm += (Number(subP.sellCommission) || 0) * subQty;
-                      tAgentComm += ((Number(subP.sellWholesale) || 0) - (Number(subP.costVat) || 0)) * subQty;
-                    });
-                  } else if (p.items) {
-                    let cost = 0, wholesale = 0, saleComm = 0, pieces = 0;
-                    p.items.forEach(subIt => {
-                      let subP = null;
-                      if (subIt.allowedProducts?.length) subP = this._products.find(x => subIt.allowedProducts.includes(x.id));
-                      if (!subP && subIt.category) subP = this._products.find(x => x.category === subIt.category);
-                      const subQty = Number(subIt.qty) || 0;
-                      pieces += subQty;
-                      if (subP) {
-                        cost += (Number(subP.costVat) || 0) * subQty;
-                        wholesale += (Number(subP.sellWholesale) || 0) * subQty;
-                        saleComm += (Number(subP.sellCommission) || 0) * subQty;
-                      }
-                    });
-                    tCost += cost * qty;
-                    tWholesale += wholesale * qty;
-                    tSaleComm += saleComm * qty;
-                    tAgentComm += (wholesale - cost) * qty;
-                    totalPieces += pieces * qty;
-                  }
-                } else {
-                  totalPieces += qty;
-                  tCost += (Number(p.costVat) || 0) * qty;
-                  tWholesale += (Number(p.sellWholesale) || 0) * qty;
-                  tSaleComm += (Number(p.sellCommission) || 0) * qty;
-                  tAgentComm += ((Number(p.sellWholesale) || 0) - (Number(p.costVat) || 0)) * qty;
-                }
-              });
+              const { pieces: totalPieces, setQty, cost: tCost, wholesale: tWholesale, saleComm: tSaleComm, agentComm: tAgentComm } = this._calcOrder(o);
 
               let statusBadge = '';
               if (o.status === 'pending') statusBadge = '<span class="badge badge-yellow">รอจัดสินค้า</span>';

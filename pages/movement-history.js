@@ -38,11 +38,11 @@ PAGES['movement-history'] = {
         <form id="mh-filter-form" onsubmit="PAGES['movement-history'].applyFilter(event)">
           <div class="form-group" style="width:150px">
             <label>วันที่เริ่มต้น</label>
-            <input type="date" id="mh-start-date" onchange="PAGES['movement-history'].applyFilter()" />
+            <input type="date" id="mh-start-date" onchange="PAGES['movement-history'].load()" />
           </div>
           <div class="form-group" style="width:150px">
             <label>วันที่สิ้นสุด</label>
-            <input type="date" id="mh-end-date" onchange="PAGES['movement-history'].applyFilter()" />
+            <input type="date" id="mh-end-date" onchange="PAGES['movement-history'].load()" />
           </div>
           <div class="form-group" style="width:160px">
             <label>ผู้ทำรายการ</label>
@@ -68,8 +68,8 @@ PAGES['movement-history'] = {
     // Default dates (last 30 days)
     const end = new Date();
     const start = new Date(); start.setDate(start.getDate() - 30);
-    document.getElementById('mh-start-date').value = start.toISOString().split('T')[0];
-    document.getElementById('mh-end-date').value = end.toISOString().split('T')[0];
+    document.getElementById('mh-start-date').value = UI.isoDate(start);
+    document.getElementById('mh-end-date').value = UI.isoDate(end);
 
     await this.load();
   },
@@ -97,15 +97,31 @@ PAGES['movement-history'] = {
       
       const emps = Array.from(new Set(this._history.map(h => h.username))).filter(Boolean).sort();
       const empSelect = document.getElementById('mh-employee');
+      const keepEmp = empSelect?.value;
       if (empSelect) {
         empSelect.innerHTML = '<option value="">-- ทั้งหมด --</option>' + 
           emps.map(e => `<option value="${e}">${e}</option>`).join('');
+        if (emps.includes(keepEmp)) empSelect.value = keepEmp;
       }
 
       this.applyFilter();
     } catch(e) {
       UI.toast('โหลดประวัติล้มเหลว: ' + e.message, 'error');
     }
+  },
+
+  // สินค้าที่ใช้คิดราคาส่วนประกอบเซ็ต (เซ็ตเก็บเป็นหมวด ไม่ใช่รหัสสินค้า)
+  _component(subIt) {
+    return (subIt.allowedProducts?.length && this._products.find(x => subIt.allowedProducts.includes(x.id))) ||
+      this._products.find(x => subIt.category && x.category === subIt.category) || {};
+  },
+
+  _unitValue(p) {
+    if (p.isSet && p.items) return p.items.reduce((sum, subIt) => {
+      const subP = this._component(subIt);
+      return sum + (Number(subP.sellWholesale || subP.costVat) || 0) * (Number(subIt.qty) || 0);
+    }, 0);
+    return Number(p.sellWholesale || p.costVat) || 0;
   },
 
   applyFilter(e) {
@@ -127,13 +143,7 @@ PAGES['movement-history'] = {
       (h.items || []).forEach(it => {
         const p = this._mergedProducts.find(x => x.id === it.productId) || {};
         totalUnits += Number(it.qty) || 0;
-        let pCost = p.sellWholesale || p.costVat || 0;
-        if (p.isSet && p.items) {
-          pCost = p.items.reduce((sum, subIt) => {
-             const subP = this._products.find(x => x.id === subIt.productId) || {};
-             return sum + ((subP.sellWholesale || subP.costVat || 0) * (Number(subIt.qty) || 0));
-          }, 0);
-        }
+        const pCost = this._unitValue(p);
         totalValue += (Number(it.qty) || 0) * pCost;
       });
     });
@@ -175,13 +185,7 @@ PAGES['movement-history'] = {
               const items = h.items || [];
               const totalVal = items.reduce((sum, item) => {
                 const p = this._mergedProducts.find(x => x.id === item.productId) || {};
-                let pCost = p.sellWholesale || p.costVat || 0;
-                if (p.isSet && p.items) {
-                  pCost = p.items.reduce((s, subIt) => {
-                    const subP = this._products.find(x => x.id === subIt.productId) || {};
-                    return s + ((subP.sellWholesale || subP.costVat || 0) * (Number(subIt.qty) || 0));
-                  }, 0);
-                }
+                const pCost = this._unitValue(p);
                 return sum + (Number(item.qty) * pCost);
               }, 0);
               
@@ -224,7 +228,7 @@ PAGES['movement-history'] = {
                     </div>
                   </td>
                   <td class="td-center">
-                    <button class="btn btn-secondary btn-xs" onclick="PAGES['movement-history'].viewDetail('${h.createdAt}_${h.userId}')">
+                    <button class="btn btn-secondary btn-xs" onclick="PAGES['movement-history'].viewDetail('${h.id}')">
                       <span class="material-icons">visibility</span> รายละเอียด
                     </button>
                   </td>
@@ -237,8 +241,8 @@ PAGES['movement-history'] = {
     `;
   },
 
-  viewDetail(groupKey) {
-    const h = this._history.find(x => (x.createdAt + '_' + x.userId) === groupKey);
+  viewDetail(id) {
+    const h = this._history.find(x => x.id === id);
     if (!h) return;
 
     const fromWh = this._warehouses.find(w => w.id === h.fromWarehouseId) || { name: h.fromWarehouseId };
@@ -303,24 +307,24 @@ PAGES['movement-history'] = {
               if (p.isSet && p.items && Array.isArray(p.items)) {
                 const setQty = Number(it.qty) || 1;
                 html += p.items.map(subIt => {
-                  const subP = this._products.find(x => x.id === subIt.productId) || {};
+                  const subUnit = subIt.unit || this._component(subIt).unit || '';
                   return `
                     <tr style="background:#fcfcfc">
                       <td style="padding-left: 56px">
                         <div style="display:flex;align-items:center;gap:8px">
                           <span class="material-icons" style="font-size:14px;color:var(--text-muted)">subdirectory_arrow_right</span>
                           <div style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;background:var(--bg-body);border-radius:4px;flex-shrink:0;">
-                            ${subP.imageUrl ? UI.image(subP.imageUrl, '', 'width:24px;height:24px;object-fit:cover;border-radius:4px;') : '<span class="material-icons" style="font-size:16px;color:var(--text-muted)">inventory_2</span>'}
+                            <span class="material-icons" style="font-size:16px;color:var(--text-muted)">inventory_2</span>
                           </div>
                           <div style="font-size:0.8rem">
-                            <div>${subP.name || subIt.productId}</div>
-                            <div style="font-size:0.7rem;color:var(--text-muted)">[${subP.code || '-'}] ${subIt.qty} ${subP.unit || ''} / เซ็ต</div>
+                            <div>สินค้าในหมวด ${subIt.category || '-'}</div>
+                            <div style="font-size:0.7rem;color:var(--text-muted)">${subIt.qty} ${subUnit} / เซ็ต</div>
                           </div>
                         </div>
                       </td>
                       <td class="td-center">-</td>
                       <td class="td-right" style="font-size:0.9rem; color:var(--text-secondary)">
-                        ${UI.currency((Number(subIt.qty)||0) * setQty, 0)} ${subP.unit || ''}
+                        ${UI.currency((Number(subIt.qty)||0) * setQty, 0)} ${subUnit}
                       </td>
                     </tr>
                   `;

@@ -569,7 +569,7 @@ PAGES['employee-stock'] = {
   },
 
   async viewDailyWithdrawal(whId, empName) {
-    const today = new Date().toISOString().split('T')[0];
+    const today = UI.todayISO();
     
     const body = `
       <div style="margin-bottom:16px; background:var(--bg-card2); padding:16px; border-radius:12px; display:flex; align-items:center; gap:12px;">
@@ -595,14 +595,14 @@ PAGES['employee-stock'] = {
     
     try {
       contentDiv.innerHTML = UI.spinner();
-      const res = await API.getOrders();
+      const res = await API.getOrders(dateStr, dateStr);
       const orders = res.orders || [];
       
       // Filter for withdrawals to this employee warehouse on the selected date
       const dwOrders = orders.filter(o => 
         (o.id.startsWith('REQ') || o.id.startsWith('TR')) &&
         String(o.toWhId).trim() === String(whId).trim() &&
-        o.createdAt && o.createdAt.startsWith(dateStr)
+        UI.isoDate(o.date || o.createdAt) === dateStr
       );
       
       this._currentOrders = dwOrders; // Store locally for printing
@@ -699,8 +699,16 @@ PAGES['employee-stock'] = {
       let totalAmount = 0;
       
       const itemsHtml = (order.items || []).map((it, idx) => {
-        const p = products.find(x => x.id === it.productId) || {};
-        const price = p.sellWholesale || 0;
+        let p = products.find(x => x.id === it.productId);
+        if (!p) {
+          // เซ็ต: ราคา = รวมราคาส่งของส่วนประกอบ เหมือนตอนคิดเงิน
+          const set = (MASTER_DATA.sets || []).find(x => x.id === it.productId);
+          p = set ? { name: set.name, sellWholesale: (Array.isArray(set.items) ? set.items : JSON.parse(set.items || '[]')).reduce((sum, c) => {
+            const cp = (c.allowedProducts?.length && products.find(x => c.allowedProducts.includes(x.id))) || products.find(x => c.category && x.category === c.category) || {};
+            return sum + (Number(cp.sellWholesale) || 0) * (Number(c.qty) || 0);
+          }, 0) } : {};
+        }
+        const price = Number(p.sellWholesale) || 0;
         const qty = Number(it.qty) || 0;
         const rowTotal = price * qty;
         totalQty += qty;
@@ -789,7 +797,7 @@ PAGES['employee-stock'] = {
             <div class="summary-box">
               <div class="summary-row">
                 <div>รวมจำนวนสุทธิ:</div>
-                <div>${totalQty} ชิ้น</div>
+                <div>${totalQty} หน่วย</div>
               </div>
               <div class="summary-row grand-total">
                 <div>รวมเป็นเงิน (ราคาส่ง):</div>
