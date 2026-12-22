@@ -17,7 +17,7 @@ PAGES['logs'] = {
     ['consign,cancel_consign', 'ฝากสินค้า'],
     ['billing,voidBilling,updateBillingDate', 'คิดเงิน / ยกเลิกบิล'],
     ['issueTaxInvoice,cancelTaxInvoice', 'ใบกำกับภาษี'],
-    ['adjust,adjust_batch,applyStockCheck,stock_check,rebuild_central', 'เช็ค / ปรับยอดสต็อก'],
+    ['adjust,adjust_batch,adjust_emp,stock_add,stock_remove,applyStockCheck,stock_check,rebuild_central', 'เช็ค / ปรับยอดสต็อก'],
     ['returnFromShop,swapShopStock,createShop,updateShop,deleteShop', 'ร้านค้า'],
     ['createProduct,updateProduct,deleteProduct,deleteProducts,saveProductOrder,createSet,updateSet,deleteSet,create_set,update_set,delete_set', 'สินค้า / เซ็ต'],
     ['createUser,updateUser,deleteUser,changePassword,createWarehouse,updateWarehouse,deleteWarehouse', 'ผู้ใช้ / คลัง'],

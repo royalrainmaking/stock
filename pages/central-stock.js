@@ -132,6 +132,7 @@ PAGES['central-stock'] = {
           </div>
         </div>
         <div class="page-actions">
+          ${AUTH.isAdmin() ? '<button class="btn btn-secondary btn-sm" onclick="PAGES[\'central-stock\'].addItem()"><span class="material-icons">add</span> เพิ่มสินค้า</button>' : ''}
           ${AUTH.isAdmin() ? '<button class="btn btn-secondary btn-sm" onclick="showPage(\'receive-goods\')"><span class="material-icons">move_to_inbox</span> รับสินค้าเข้า</button>' : ''}
           ${AUTH.hasRole('admin', 'stock') ? '<button class="btn btn-primary btn-sm" onclick="showPage(\'transfer\')"><span class="material-icons">swap_horiz</span> เบิกสินค้า</button>' : ''}
         </div>
@@ -352,6 +353,31 @@ PAGES['central-stock'] = {
       : this._renderTable(data);
   },
 
+  addItem() {
+    UI.addStock({
+      warehouses: this._warehouses, selected: this._selectedWh || (this._warehouses.length === 1 ? this._warehouses[0].id : ''),
+      note: 'ใช้สำหรับเพิ่มยอดให้ตรงของจริง ของที่ซื้อเข้ามาให้ใช้ "รับสินค้าเข้า" จะได้มีประวัติและราคาทุน',
+      onDone: () => this.load()
+    });
+  },
+
+  // expiry = undefined คือทั้งสินค้า
+  removeItem(whId, productId, expiry) {
+    const lot = x => x || '9999-12-31';
+    const rows = this._stock.filter(s => s.warehouseId === whId && s.productId === productId && (expiry === undefined || lot(s.expiryDate) === expiry));
+    if (!rows.length) return;
+    UI.removeStock({
+      warehouseId: whId, warehouseName: rows[0].warehouse?.name || whId, productId, name: rows[0].product?.name || productId,
+      qty: rows.reduce((a, s) => a + s.qty, 0), expiryDate: expiry, onDone: () => this.load()
+    });
+  },
+
+  _removeBtn(whId, productId, expiry) {
+    if (!AUTH.isAdmin()) return '';
+    const label = expiry === undefined ? 'ลบสินค้านี้ออกจากคลัง' : 'ลบล็อตนี้';
+    return `<button class="btn-icon" style="padding:2px;color:var(--danger)" title="${label}" aria-label="${label}" onclick="PAGES['central-stock'].removeItem('${whId}', '${productId}'${expiry === undefined ? '' : `, '${expiry}'`})"><span class="material-icons" style="font-size:16px">delete</span></button>`;
+  },
+
   _getExpiryStatus(exp) {
     if (!exp || exp === '9999-12-31') return { label: 'ปกติ', color: 'var(--success)', bg: '#E6F4EA' };
     const d = new Date(exp);
@@ -442,6 +468,7 @@ PAGES['central-stock'] = {
                 <span class="material-icons" style="font-size:14px">edit</span>
               </button>
             ` : ''}
+            ${this._removeBtn(b.warehouseId, b.productId, expiryStr)}
           </div>
         </div>
       `;
@@ -466,6 +493,7 @@ PAGES['central-stock'] = {
             <div style="font-weight:800;font-size:1.1rem;line-height:1.2;color:var(--text-primary)">${p.product?.name || p.productId}</div>
             <div style="font-size:0.9rem;color:var(--text-muted);margin-top:2px">${p.product?.category || ''}</div>
           </div>
+          ${this._removeBtn(p.batches[0].warehouseId, p.productId)}
         </div>
 
         <!-- Total Qty Row -->
@@ -540,6 +568,7 @@ PAGES['central-stock'] = {
                           <span class="material-icons" style="font-size:12px">edit</span>
                         </button>
                       ` : ''}
+                      ${this._removeBtn(b.warehouseId, b.productId, expiryStr)}
                     </div>
                   </div>`;
       }).join('');

@@ -144,6 +144,60 @@ const UI = {
     });
   },
 
+  // ── เพิ่ม / ลบสินค้าในคลัง (เฉพาะแอดมิน) ────────────────────
+  // warehouses: [{id, name}], selected: คลังที่เลือกไว้, withSets: คลังพนักงานเก็บเซ็ตได้, onDone: โหลดหน้าใหม่
+  async addStock({ warehouses, selected, withSets, note, onDone }) {
+    try {
+      if (!MASTER_DATA._loaded) { UI.loading(true); await MASTER_DATA.load(); }
+    } catch (e) { return UI.toast(e.message, 'error'); } finally { UI.loading(false); }
+    const usable = x => x.active !== false && String(x.active).toUpperCase() !== 'FALSE';
+    const opts = list => list.filter(usable).map(p => `<option value="${UI.esc(p.id)}">${UI.esc(p.code || '-')} ${UI.esc(p.name)}</option>`).join('');
+    openModal('เพิ่มสินค้าเข้าคลัง', `
+      <div class="form-group"><label for="as-wh">คลัง</label><select id="as-wh">
+        ${selected ? '' : '<option value="">เลือกคลัง</option>'}${warehouses.map(w => `<option value="${UI.esc(w.id)}" ${w.id === selected ? 'selected' : ''}>${UI.esc(w.name)}</option>`).join('')}</select></div>
+      <div class="form-group"><label for="as-product">สินค้า</label><select id="as-product"><option value="">เลือกสินค้า</option>
+        <optgroup label="สินค้า">${opts(MASTER_DATA.products)}</optgroup>
+        ${withSets && MASTER_DATA.sets.length ? `<optgroup label="เซ็ต">${opts(MASTER_DATA.sets)}</optgroup>` : ''}</select></div>
+      <div class="form-group"><label for="as-qty">จำนวน</label><input type="number" id="as-qty" min="1" step="1" inputmode="numeric" /></div>
+      <div class="form-group" id="as-exp-wrap"><label for="as-exp">วันหมดอายุ (เว้นว่างได้)</label><input type="date" id="as-exp" /></div>
+      <div class="form-group"><label for="as-reason">เหตุผล (จำเป็น)</label><input type="text" id="as-reason" maxlength="200" /></div>
+      <p class="text-muted" style="font-size:0.85rem">${note}</p>`,
+      '<button class="btn btn-secondary" onclick="closeModal()">ยกเลิก</button><button class="btn btn-primary" id="as-save">เพิ่มเข้าคลัง</button>', '480px');
+    const val = id => document.getElementById(id).value.trim();
+    const isSet = () => MASTER_DATA.sets.some(s => s.id === val('as-product'));
+    document.getElementById('as-product').onchange = () => { document.getElementById('as-exp-wrap').style.display = isSet() ? 'none' : ''; };
+    document.getElementById('as-save').onclick = async () => {
+      const qty = Number(val('as-qty'));
+      if (!val('as-wh')) return UI.toast('กรุณาเลือกคลัง', 'warning');
+      if (!val('as-product')) return UI.toast('กรุณาเลือกสินค้า', 'warning');
+      if (!Number.isInteger(qty) || qty <= 0) return UI.toast('จำนวนต้องเป็นเลขจำนวนเต็มมากกว่า 0', 'warning');
+      if (!val('as-reason')) return UI.toast('กรุณาระบุเหตุผล', 'warning');
+      const data = { warehouseId: val('as-wh'), productId: val('as-product'), qty, expiryDate: (!isSet() && val('as-exp')) || '9999-12-31', reason: val('as-reason') };
+      try {
+        UI.loading(true);
+        await API.addStockItem(data);
+        closeModal();
+        UI.toast('เพิ่มสินค้าเข้าคลังแล้ว', 'success');
+        await onDone();
+      } catch (e) { UI.toast(e.message, 'error', 6000); } finally { UI.loading(false); }
+    };
+  },
+
+  // expiryDate = undefined คือลบทุกล็อตของสินค้านี้ในคลังนี้
+  async removeStock({ warehouseId, warehouseName, productId, name, qty, expiryDate, onDone }) {
+    const lot = expiryDate === undefined ? 'ทุกล็อต' : 'ล็อต ' + (expiryDate === '9999-12-31' ? 'ไม่ระบุวันหมดอายุ' : UI.dateStr(expiryDate));
+    const reason = await UI.askReason('ลบสินค้าออกจากคลัง', `
+      <p><b>${UI.esc(name)}</b><br><span class="text-muted">${UI.esc(warehouseName)} ${lot}</span></p>
+      <p style="margin-top:12px">สินค้า <b>${UI.currency(qty, 0)}</b> หน่วยจะหายไปจากคลังนี้ และไม่ได้ย้ายไปคลังอื่น</p>`, 'ลบออกจากคลัง');
+    if (!reason) return;
+    try {
+      UI.loading(true);
+      await API.removeStockItem({ warehouseId, productId, originalQty: qty, expiryDate, reason });
+      UI.toast('ลบสินค้าออกจากคลังแล้ว', 'success');
+      await onDone();
+    } catch (e) { UI.toast(e.message, 'error', 6000); } finally { UI.loading(false); }
+  },
+
   // ── Debounce ─────────────────────────────────────────────
   debounce(fn, ms = 300) {
     let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };

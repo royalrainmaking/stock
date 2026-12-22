@@ -382,6 +382,7 @@ PAGES['employee-stock'] = {
               </div>
             </div>
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+               ${AUTH.isAdmin() ? `<button class="btn btn-primary btn-sm" onclick="PAGES['employee-stock'].addItem('${wh.id}')"><span class="material-icons">add</span> เพิ่มสินค้า</button>` : ''}
                <button class="btn btn-secondary btn-sm" onclick="PAGES['employee-stock'].viewDailyWithdrawal('${wh.id}', '${emp.displayName || wh.name}')" title="ดูประวัติการเบิกรายวันแยกตามครั้ง">
                  <span class="material-icons">history</span> ประวัติการเบิก
                </button>
@@ -401,6 +402,76 @@ PAGES['employee-stock'] = {
     }).join('');
   },
 
+  addItem(whId) {
+    UI.addStock({
+      warehouses: this._warehouses.map(w => ({ id: w.id, name: w.name })), selected: whId, withSets: true,
+      note: 'ของที่เพิ่มตรงนี้ไม่ถูกตัดจากคลังกลาง และพนักงานต้องส่งเงินเพิ่มทันที ถ้าจ่ายของจากคลังกลางให้ใช้ "เบิกสินค้า"',
+      onDone: () => this.load()
+    });
+  },
+
+  // expiry = undefined คือทั้งสินค้า
+  removeItem(whId, productId, expiry) {
+    const lot = x => x || '9999-12-31';
+    const d = this._allStock.find(x => String(x.warehouse?.id) === String(whId));
+    const rows = (d?.stock || []).filter(s => s.productId === productId && (expiry === undefined || lot(s.expiryDate) === expiry));
+    if (!rows.length) return;
+    const cons = rows.reduce((a, s) => a + (Number(s.consigned) || 0), 0);
+    if (cons) return UI.toast(`ลบไม่ได้ เพราะมีของฝากอยู่ ${cons} กรุณายกเลิกฝากก่อน`, 'warning', 6000);
+    const set = MASTER_DATA.sets.find(s => s.id === productId);
+    UI.removeStock({
+      warehouseId: whId, warehouseName: d.warehouse.name, productId, name: set?.name || rows[0].product?.name || productId,
+      qty: rows.reduce((a, s) => a + (Number(s.qty) || 0), 0), expiryDate: expiry, onDone: () => this.load()
+    });
+  },
+
+  _removeBtn(whId, productId, expiry) {
+    if (!AUTH.isAdmin()) return '';
+    const label = expiry === undefined ? 'ลบสินค้านี้ออกจากคลัง' : 'ลบล็อตนี้';
+    return `<button class="btn-icon" style="padding:2px;vertical-align:middle;color:var(--danger)" title="${label}" aria-label="${label}" onclick="PAGES['employee-stock'].removeItem('${whId}', '${productId}'${expiry === undefined ? '' : `, '${expiry}'`})"><span class="material-icons" style="font-size:16px">delete</span></button>`;
+  },
+
+  // ปุ่มแก้ไขล็อต เห็นเฉพาะแอดมิน
+  _editLotBtn(p, b) {
+    if (!AUTH.isAdmin()) return '';
+    return `<button class="btn-icon" style="padding:2px;vertical-align:middle" onclick="PAGES['employee-stock'].editLot('${b.warehouseId}', '${b.productId}', '${b.expiryDate || ''}')" title="แก้ไขล็อตนี้" aria-label="แก้ไขล็อตนี้"><span class="material-icons" style="font-size:16px">edit</span></button>${this._removeBtn(b.warehouseId, b.productId, b.expiryDate || '9999-12-31')}`;
+  },
+
+  editLot(whId, productId, expiry) {
+    const lot = x => x || '9999-12-31';
+    const d = this._allStock.find(x => String(x.warehouse?.id) === String(whId));
+    const rows = (d?.stock || []).filter(s => String(s.productId) === String(productId) && lot(s.expiryDate) === lot(expiry));
+    if (!rows.length) return UI.toast('ไม่พบล็อตนี้ กรุณารีเฟรช', 'warning');
+    const set = MASTER_DATA.sets.find(s => s.id === productId);
+    const qty = rows.reduce((a, s) => a + (Number(s.qty) || 0), 0), cons = rows.reduce((a, s) => a + (Number(s.consigned) || 0), 0);
+    this._lot = { warehouseId: whId, productId, originalExpiry: lot(expiry), originalQty: qty, originalConsigned: cons };
+    openModal('แก้ไขสต็อกพนักงาน', `
+      <p><b>${UI.esc(set?.name || rows[0].product?.name || productId)}</b><br><span class="text-muted">${UI.esc(d.employee?.displayName || '')} ${UI.esc(d.warehouse.name)}</span></p>
+      <div class="form-group"><label for="es-lot-qty">จำนวน (ตอนนี้ ${UI.currency(qty, 0)}${cons ? ` เป็นของฝาก ${UI.currency(cons, 0)}` : ''})</label>
+        <input type="number" id="es-lot-qty" min="${cons}" step="1" inputmode="numeric" value="${qty}" /></div>
+      ${set ? '' : `<div class="form-group"><label for="es-lot-exp">วันหมดอายุ (เว้นว่างได้)</label>
+        <input type="date" id="es-lot-exp" value="${lot(expiry) === '9999-12-31' ? '' : expiry}" /></div>`}
+      <div class="form-group"><label for="es-lot-reason">เหตุผล (จำเป็น)</label><input type="text" id="es-lot-reason" maxlength="200" /></div>
+      <p class="text-muted" style="font-size:0.85rem">ยอดเงินที่พนักงานต้องส่งจะเปลี่ยนตามจำนวนใหม่ทันที</p>`,
+      `<button class="btn btn-secondary" onclick="closeModal()">ยกเลิก</button><button class="btn btn-primary" id="es-lot-save" onclick="PAGES['employee-stock'].saveLot()">บันทึก</button>`, '460px');
+  },
+
+  async saveLot() {
+    const val = id => document.getElementById(id)?.value.trim();
+    const newQty = val('es-lot-qty'), n = Number(newQty), reason = val('es-lot-reason'), l = this._lot;
+    if (newQty === '' || !Number.isInteger(n) || n < 0) return UI.toast('จำนวนต้องเป็นเลขจำนวนเต็ม 0 ขึ้นไป', 'warning');
+    if (n < l.originalConsigned) return UI.toast(`ลดได้ไม่ต่ำกว่า ${l.originalConsigned} เพราะมีของฝากอยู่`, 'warning');
+    if (!reason) return UI.toast('กรุณาระบุเหตุผล', 'warning');
+    const newExpiry = document.getElementById('es-lot-exp') ? (val('es-lot-exp') || '9999-12-31') : l.originalExpiry;
+    try {
+      UI.loading(true);
+      await API.adjustEmployeeStockBatch({ ...l, newQty: n, newExpiry, reason });
+      closeModal();
+      UI.toast('แก้ไขสต็อกพนักงานแล้ว', 'success');
+      await this.load();
+    } catch (e) { UI.toast(e.message, 'error', 6000); } finally { UI.loading(false); }
+  },
+
   _renderEmpCard(p, maxTotalQty) {
     const qty = p.totalQty;
     const sold = qty - p.totalConsigned;
@@ -418,7 +489,7 @@ PAGES['employee-stock'] = {
               <span style="font-family:monospace;font-weight:700">${UI.dateStr(b.expiryDate) || 'ไม่ระบุ'}</span>
               <small style="color:${st.color};font-size:0.6rem">(${st.label})</small>
             </div>
-            <div style="font-weight:800;color:var(--text-primary)">${UI.currency(b.qty, 0)} <small style="font-weight:400">หน่วย</small></div>
+            <div style="font-weight:800;color:var(--text-primary)">${UI.currency(b.qty, 0)} <small style="font-weight:400">หน่วย</small> ${this._editLotBtn(p, b)}</div>
           </div>
           <div style="display:flex;justify-content:space-between;font-size:0.68rem;color:var(--text-muted)">
              <span>ฝากคืน: ${UI.currency(b.consigned || 0, 0)}</span>
@@ -434,11 +505,12 @@ PAGES['employee-stock'] = {
           <div style="width:50px;height:50px;flex-shrink:0;background:var(--bg-card2);border-radius:10px;border:1px solid var(--border-light);overflow:hidden;display:flex;align-items:center;justify-content:center">
              ${UI.image(p.product?.imageUrl, 'product-img')}
           </div>
-          <div>
+          <div style="flex:1">
             <div style="font-size:0.75rem;color:var(--primary);font-weight:700">${p.product?.code || '-'}</div>
             <div style="font-weight:800;font-size:1.1rem;line-height:1.2">${p.product?.name || p.productId}</div>
             <div style="font-size:0.7rem;color:var(--text-muted)">${p.product?.category || ''}</div>
           </div>
+          ${p.batches.length > 1 ? this._removeBtn(p.batches[0].warehouseId, p.productId) : ''}
         </div>
         
         <div style="background:var(--bg-card2);padding:12px;border-radius:10px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px">
@@ -523,7 +595,7 @@ PAGES['employee-stock'] = {
                 const bSold = b.qty - (b.consigned || 0);
                 return `<div style="font-size:0.75rem;display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #eee;padding:2px 0">
                   <span style="color:${st.color};font-weight:700">${UI.dateStr(b.expiryDate)}</span>
-                  <span style="font-weight:800">${UI.currency(b.qty, 0)} <small style="font-weight:400;color:#999">(ขาย ${UI.currency(bSold, 0)})</small></span>
+                  <span style="font-weight:800">${UI.currency(b.qty, 0)} <small style="font-weight:400;color:#999">(ขาย ${UI.currency(bSold, 0)})</small> ${this._editLotBtn(p, b)}</span>
                 </div>`;
               }).join('');
 
